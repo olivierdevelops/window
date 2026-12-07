@@ -83,7 +83,7 @@ Expose file system, OS, dialog, and canvas APIs to the frontend — no backend p
 native_features:
   - fs       # NATIVE.fs.readFile / writeFile / readDir / watchFile
   - os       # NATIVE.os.exec / getEnv / platform / info
-  - dialogs  # NATIVE.dialogs.openFile / saveFile / showMessage
+  - dialogs  # NATIVE.dialogs.openFile (files or folders) / saveFile / showMessage / confirm
   - canvas   # NATIVE.canvas.drawRect / drawText / clear
 ```
 
