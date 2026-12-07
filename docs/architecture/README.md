@@ -23,7 +23,7 @@ Temporary implementation discussions (use discussions/ or proposals/).
 
 | ID | Title | Status | Revision | Last updated |
 |---|---|---|---|---|
-| [ARCH-2026-0001](system-overview/arch-2026-0001-package-architecture.md) | Architecture | active | 2 | 2026-11-19 |
+| [ARCH-2026-0001](system-overview/arch-2026-0001-package-architecture.md) | Architecture | active | 3 | 2026-12-07 |
 
 ## Deprecated, superseded and archived documents
 
