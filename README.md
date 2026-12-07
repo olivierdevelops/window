@@ -28,6 +28,7 @@ window demos/dashboard/window.yaml       # Chart.js via js_inject
 window demos/file_explorer/window.yaml   # native file system
 window demos/terminal/window.yaml        # native OS exec
 window demos/counter/window.yaml         # Python backend
+window demos/lifecycle/window.yaml       # backend guards the close (unsaved changes)
 
 window test demos/capyx/counter.capytest    # test components headlessly (no browser/Selenium)
 window test --ui demos/capyx/counter.capyx  # interactive component Test Bench
@@ -145,6 +146,35 @@ await wm.close(win)
 ```
 
 See [docs/api/api-2026-0004-controlled-mode-protocol.md](docs/api/api-2026-0004-controlled-mode-protocol.md).
+
+---
+
+### Window lifecycle events
+
+Let the connected program follow its window and **stop it from closing** — e.g. an editor with unsaved
+changes. Opt in per app:
+
+```yaml
+window_events: true
+```
+
+```text
+ window ── window:ready / focus / blur / resize ──▶ backend   (one-way)
+ user ✕ ── window:close_requested ────────────────▶ backend
+        ◀─ {"cancel": true}  → stays open (no reply in 5 s → closes)
+ backend ─ {"type": "close"} ─▶ window closes ── window:closed ──▶ backend
+```
+
+```python
+@app.handle("window:close_requested")
+async def close_requested(req, rw):
+    await rw.send({"cancel": state["dirty"]})
+```
+
+Works in controlled mode too (`create_window` param `"window_events": true`, `close_reply` command), and
+without a backend (cancelable `window:close_requested` DOM event, `WINDOW.close()`). Native close hooks
+for macOS, Linux (GTK) and Windows. See
+[docs/api/api-2026-0001-backend-protocol.md](docs/api/api-2026-0001-backend-protocol.md#window-lifecycle-events-window_events-true).
 
 ---
 

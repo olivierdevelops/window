@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"sync/atomic"
 
 	webview "github.com/webview/webview_go"
 )
@@ -12,6 +13,15 @@ import (
 // The orchestrator casts features.WindowHandle → *WebviewHandle.
 type WebviewHandle struct {
 	WV webview.WebView
+
+	closeHook *closeHook // set by InstallCloseHook; nil when close is not intercepted
+}
+
+// closeHook is the per-window state the native close hook consults.
+// The native window holds a cgo.Handle to it, so no package-level map is needed.
+type closeHook struct {
+	allow     atomic.Bool // true once the window may close without asking
+	onRequest func()      // called on the UI thread when the user tries to close
 }
 
 // NewWebviewHandle creates a new native window.
@@ -30,8 +40,11 @@ func NavigateWebview(h *WebviewHandle, url string) {
 	h.WV.Navigate(url)
 }
 
+// EvalWebview runs js in the page. It is safe from any goroutine: the call is
+// dispatched to the UI thread, because WebKit terminates apps that evaluate
+// JavaScript from a background thread (seen on macOS 27).
 func EvalWebview(h *WebviewHandle, js string) {
-	h.WV.Eval(js)
+	h.WV.Dispatch(func() { h.WV.Eval(js) })
 }
 
 func BindWebview(h *WebviewHandle, name string, fn any) error {
@@ -56,7 +69,7 @@ func SendEventWebview(h *WebviewHandle, eventID string, data any) {
 		log.Println("[SendEvent] marshal error:", err)
 		return
 	}
-	h.WV.Eval(fmt.Sprintf(
+	EvalWebview(h, fmt.Sprintf(
 		`window.dispatchEvent(new CustomEvent(%q, { detail: %s }))`,
 		eventID, string(b),
 	))

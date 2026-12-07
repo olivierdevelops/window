@@ -5,8 +5,8 @@ document_type: api
 status: active
 
 created_date: 2026-05-29
-last_updated: 2026-11-19
-document_revision: 2
+last_updated: 2026-12-07
+document_revision: 3
 
 authors:
   - Olivier
@@ -149,6 +149,112 @@ The backend can execute arbitrary JS in the webview by sending a message with `"
 {"id": "server:xyz", "function": "noop", "type": "eval", "code": "document.title = 'hello'", "done": true}
 ```
 
+## Window lifecycle events (`window_events: true`)
+
+Opt in with `window_events: true` in `window.yaml` ([PROP-2026-0002](../proposals/prop-2026-0002-window-lifecycle-events-and-cancellable-close.md)).
+The window then tells the backend about its lifecycle, and **asks before it closes**.
+With the key unset, nothing below is sent and the close button closes at once.
+
+```text
+ window (Go + page)                                    backend
+ ──────────────────                                    ───────
+ page loaded        ── event:… window:ready      ──▶   (one-way, no reply)
+ focus / blur       ── event:… window:focus/blur ──▶
+ resized (150 ms)   ── event:… window:resize     ──▶   {width, height}
+ user clicks ✕      ── <uuid>  window:close_requested ─▶
+                    ◀─ reply   {"cancel": true|false} ─
+ closing            ── event:… window:closed     ──▶   always the last event
+```
+
+### Notifications (window → backend, one-way)
+
+```json
+{"id": "event:7c1d…", "function": "window:resize", "data": {"window_id": "main", "width": 1024, "height": 700}, "done": true, "type": "data"}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | Always starts with `event:`. **Never reply**; replies are dropped. |
+| `function` | string | `window:ready`, `window:focus`, `window:blur`, `window:resize`, `window:closed` |
+| `data.window_id` | string | `main` (the only window outside controlled mode) |
+| `data.width`, `data.height` | integer | `window:resize` only: page viewport in CSS pixels |
+
+A backend that has no handler for a notification must ignore it. The Python client in
+`demos/lifecycle/client.py` does; older copies answer with a `server:error` push instead.
+
+### Close request (window → backend, request/reply)
+
+```json
+{"id": "550e8400-…", "function": "window:close_requested", "data": {"window_id": "main"}, "done": true}
+```
+
+Reply with the same `id`:
+
+```json
+{"id": "550e8400-…", "function": "window:close_requested", "data": {"cancel": true}, "done": true}
+```
+
+```text
+         click ✕
+  open ─────────▶ asking ── cancel:true ──────────────▶ open
+   ▲                │
+   │                ├── cancel:false / missing ───────┐
+   │                ├── no reply within 5 s ──────────┤
+   │                └── backend not connected ────────┤
+   │                                                  ▼
+   └── further clicks while asking are ignored     closing ──▶ window:closed ──▶ window gone
+```
+
+| Reply field | Type | Default | Meaning |
+|---|---|---|---|
+| `data.cancel` | bool | `false` | `true` keeps the window open. Anything else allows the close. Only the first reply counts. |
+
+### Close now (backend → window)
+
+After cancelling, the backend usually asks the user in its own UI and then closes the window itself,
+without a second `window:close_requested`:
+
+```json
+{"id": "server:any", "function": "close", "type": "close", "data": {}, "done": true}
+```
+
+The `id` must start with `server:`. With `window_events` off this message is ignored (and logged).
+
+### Page-only apps (no backend)
+
+With `window_events: true` and no `run_backend_script`, the page decides instead:
+
+```js
+window.addEventListener("window:close_requested", (e) => {
+  if (hasUnsavedChanges()) {
+    e.preventDefault()       // keep the window open
+    showSavePrompt()         // later: WINDOW.close()
+  }
+})
+```
+
+`WINDOW.close()` closes the window without asking. It exists whenever `window_events` is on, with or
+without a backend.
+
+### Python example
+
+```python
+@app.handle("window:close_requested")
+async def close_requested(req, rw):
+    if state["dirty"]:
+        await rw.send({"cancel": True})
+        await app.publish("confirm_close", {})   # page shows "Save changes?"
+    else:
+        await rw.send({"cancel": False})
+
+@app.handle("discard_and_close")
+async def discard(req, rw):
+    await rw.send({"ok": True})
+    await app.close_window()                     # {"type": "close"}
+```
+
+Full runnable example: [`demos/lifecycle/`](../../demos/lifecycle/).
+
 ## Frontend JS API
 
 `backend.js` is injected into every page and provides a global `BACKEND` instance.
@@ -210,6 +316,7 @@ asyncio.run(main())
 | `await app.run()` | Connect to socket, start receive loop |
 | `await app.publish(name, data)` | Push event to frontend (ID gets `server:` prefix) |
 | `await app.close()` | Gracefully close the socket |
+| `await app.close_window()` | Close the window without asking; needs `window_events: true` (`demos/lifecycle/client.py` only) |
 
 ### `ResponseWriter` API
 
@@ -284,3 +391,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 |---|---|---|---|
 | 1 | 2026-05-29 | Olivier | Initial document, created as `docs/backend-protocol.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned API-2026-0001, moved to `docs/api/api-2026-0001-backend-protocol.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
+| 3 | 2026-12-07 | Claude (agent, for Olivier) | Added "Window lifecycle events" (notifications, close request, `type:"close"`, page-only guard, `WINDOW.close()`) per PROP-2026-0002 rev 1. |

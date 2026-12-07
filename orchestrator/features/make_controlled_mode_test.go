@@ -33,11 +33,13 @@ type controlledModeRecorder struct {
 	evaledWin     string
 	evaledJS      string
 	closedWin     string
+	createdEvents bool
 }
 
 func makeTestExecutor(r *controlledModeRecorder, winID string) features.WindowCommandExecutor {
 	return features.WindowCommandExecutor{
-		CreateWindow: func(title, url string, width, height int) (string, error) {
+		CreateWindow: func(title, url string, width, height int, windowEvents bool) (string, error) {
+			r.createdEvents = windowEvents
 			r.createdTitle = title
 			r.createdURL = url
 			r.createdWidth = width

@@ -19,6 +19,17 @@ type ControlCmd struct {
 	Params   map[string]any `json:"params,omitempty"`
 	URL      string         `json:"url,omitempty"`
 	JS       string         `json:"js,omitempty"`
+	Cancel   bool           `json:"cancel,omitempty"` // close_reply: keep the window open
+}
+
+// ControlEvent is a window lifecycle event sent to the controller.
+// For window:close_requested the controller answers with a close_reply
+// command that echoes ID.
+type ControlEvent struct {
+	Event    string         `json:"event"`
+	ID       string         `json:"id"`
+	WindowID string         `json:"window_id"`
+	Data     map[string]any `json:"data,omitempty"`
 }
 
 // ControlReply is sent back to the backend after executing a command.
@@ -97,6 +108,20 @@ func (cs *ControlSocket) Reply(r ControlReply) {
 	b, _ := json.Marshal(r)
 	b = append(b, '\n')
 	cs.conn.Write(b)
+}
+
+// SendEvent sends a lifecycle event line to the connected controller.
+// It returns an error when no controller is connected.
+func (cs *ControlSocket) SendEvent(ev ControlEvent) error {
+	if cs.conn == nil {
+		return fmt.Errorf("no controller connected")
+	}
+	b, err := json.Marshal(ev)
+	if err != nil {
+		return err
+	}
+	_, err = cs.conn.Write(append(b, '\n'))
+	return err
 }
 
 // Close shuts down the control socket.

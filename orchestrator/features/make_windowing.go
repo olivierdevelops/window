@@ -135,5 +135,11 @@ func MakeWindowing() features.Windowing {
 		SendEvent: func(h features.WindowHandle, eventID string, data any) {
 			infra.SendEventWebview(h.(*infra.WebviewHandle), eventID, data)
 		},
+		InterceptClose: func(h features.WindowHandle, onRequest func()) error {
+			return infra.InstallCloseHook(h.(*infra.WebviewHandle), onRequest)
+		},
+		Close: func(h features.WindowHandle) {
+			infra.CloseWebviewWindow(h.(*infra.WebviewHandle))
+		},
 	}
 }

@@ -5,8 +5,8 @@ document_type: api
 status: active
 
 created_date: 2026-05-29
-last_updated: 2026-11-19
-document_revision: 2
+last_updated: 2026-12-07
+document_revision: 3
 
 authors:
   - Olivier
@@ -142,6 +142,58 @@ The window opens immediately and runs its event loop in a goroutine. `url` is op
 {"cmd": "close", "id": "req4", "window_id": "win1"}
 ```
 
+Closes without asking. For a window created with `window_events: true` it sends `window:closed` first.
+
+#### `close_reply`
+
+Answers a `window:close_requested` event (see below). `id` is the event's `id`.
+
+```json
+{"cmd": "close_reply", "id": "evt3", "cancel": true}
+```
+
+Reply: `{"id": "evt3"}`, or `{"id": "evt3", "error": "unknown close request \"evt3\""}` when the
+request is unknown or already answered (for example after the 5 s timeout).
+
+## Window events (`"window_events": true`)
+
+Pass `"window_events": true` in `create_window` params to get lifecycle events for that window and to be
+asked before it closes ([PROP-2026-0002](../proposals/prop-2026-0002-window-lifecycle-events-and-cancellable-close.md)).
+Windows created without it behave as before.
+
+```json
+{"cmd": "create_window", "id": "req1", "params": {"title": "Editor", "url": "http://…", "window_events": true}}
+```
+
+Go then writes **event lines** to the controller, interleaved with replies. Tell them apart by the
+`event` field:
+
+```json
+{"event": "window:resize", "id": "evt2", "window_id": "win1", "data": {"width": 800, "height": 600}}
+{"event": "window:close_requested", "id": "evt3", "window_id": "win1"}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `event` | string | `window:ready`, `window:focus`, `window:blur`, `window:resize`, `window:close_requested`, `window:closed` |
+| `id` | string | `evt<N>`; echo it in `close_reply` for `window:close_requested` |
+| `window_id` | string | The window it is about |
+| `data` | object | `width`/`height` for `window:resize`; otherwise absent |
+
+```text
+ controller                                      window win1
+     │  create_window {window_events:true}  ──▶     │
+     │  ◀── {"event":"window:ready", …}             │
+     │                                   user clicks ✕
+     │  ◀── {"event":"window:close_requested","id":"evt3"}
+     │  close_reply {id:"evt3", cancel:true} ──▶    │ stays open
+     │  … ask the user …                            │
+     │  close {window_id:"win1"}            ──▶     │
+     │  ◀── {"event":"window:closed", …}            ▼ closed
+```
+
+No `close_reply` within 5 s closes the window.
+
 ## Python controller example
 
 Copy the `WindowManager` class from `demos/multiwindow/controller.py`:
@@ -252,3 +304,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 |---|---|---|---|
 | 1 | 2026-05-29 | Olivier | Initial document, created as `docs/controlled-mode.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned API-2026-0004, moved to `docs/api/api-2026-0004-controlled-mode-protocol.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
+| 3 | 2026-12-07 | Claude (agent, for Olivier) | Added `close_reply`, the `window_events` create param and the "Window events" section per PROP-2026-0002 rev 1. |

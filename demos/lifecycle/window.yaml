@@ -1,0 +1,9 @@
+title: "Lifecycle — guarded close"
+entry_path: ./static/index.html
+static_dirs:
+  "/static": ./static/
+run_backend_script: python3 main.py
+window_events: true      # lifecycle events + cancellable close (PROP-2026-0002)
+size:
+  width: 640
+  height: 420

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Lifecycle</title>
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 16px; background: #1e1e24; color: #ddd; }
+    textarea { width: 100%; height: 140px; background: #111; color: #eee; border: 1px solid #444; }
+    #status { margin: 8px 0; }
+    #log { height: 110px; overflow: auto; font: 12px ui-monospace, monospace; color: #9a9; }
+    #confirm { display: none; padding: 12px; border: 1px solid #c96; background: #332a1e; margin: 8px 0; }
+    button { margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <textarea id="buf" placeholder="Type here, then try to close the window…"></textarea>
+  <div id="status">saved</div>
+  <button id="save">Save</button>
+
+  <div id="confirm">
+    You have unsaved changes.
+    <button id="discard">Discard and close</button>
+    <button id="keep">Keep editing</button>
+  </div>
+
+  <div id="log"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const setDirty = (dirty) => {
+      $("status").textContent = dirty ? "unsaved changes" : "saved";
+      BACKEND.call("set_dirty", { dirty }, () => {});
+    };
+
+    $("buf").addEventListener("input", () => setDirty(true));
+    $("save").onclick = () => setDirty(false);
+
+    BACKEND.onEvent("confirm_close", () => { $("confirm").style.display = "block"; });
+    $("keep").onclick = () => { $("confirm").style.display = "none"; };
+    $("discard").onclick = () => BACKEND.call("discard_and_close", {}, () => {});
+
+    BACKEND.onEvent("lifecycle_log", ({ line }) => {
+      $("log").textContent = line + "\n" + $("log").textContent;
+    });
+  </script>
+</body>
+</html>

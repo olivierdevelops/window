@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -158,6 +159,11 @@ func (ss *SocketServer) HandleMessages(onServerPush func(*domain.Message)) {
 			continue
 		}
 
+		if strings.HasPrefix(msg.ID, notifyIDPrefix) {
+			// Notifications expect no reply; drop any that arrive.
+			continue
+		}
+
 		val, ok := ss.requests.Load(msg.ID)
 		if !ok {
 			log.Printf("request ID not found: %s", msg.ID)
@@ -224,4 +230,27 @@ func (ss *SocketServer) HandleRequest(fn string, data map[string]any, onReply fu
 	}
 
 	return id, nil
+}
+
+// notifyIDPrefix marks one-way messages sent with Notify.
+const notifyIDPrefix = "event:"
+
+// Notify sends a one-way message to the backend. The id starts with "event:"
+// and the backend must not reply to it (replies are dropped).
+func (ss *SocketServer) Notify(fn string, data map[string]any) error {
+	if ss.conn == nil {
+		return fmt.Errorf("no active connection")
+	}
+	b, err := json.Marshal(domain.Message{
+		ID:       notifyIDPrefix + uuid.NewString(),
+		Data:     data,
+		Function: fn,
+		Done:     true,
+		Type:     "data",
+	})
+	if err != nil {
+		return fmt.Errorf("failed to marshal notification: %w", err)
+	}
+	_, err = ss.conn.Write(append(b, '\n'))
+	return err
 }

@@ -312,7 +312,7 @@ func TestRunControlledMode_Executor_CreateAndDestroy(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 
 	// CreateWindow
-	winID, err := capturedExec.CreateWindow("Test", "https://example.com", 800, 600)
+	winID, err := capturedExec.CreateWindow("Test", "https://example.com", 800, 600, false)
 	if err != nil {
 		t.Fatalf("CreateWindow: %v", err)
 	}

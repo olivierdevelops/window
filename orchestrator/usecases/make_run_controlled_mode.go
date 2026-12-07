@@ -17,10 +17,12 @@ func MakeRunControlledMode(win features.Windowing, ctrl features.ControlledMode)
 	return func(cfg *domain.AppConfig) {
 		var mu sync.Mutex
 		windows := map[string]features.WindowHandle{}
+		closers := map[string]func(){} // windows created with window_events: close via the state machine
 		nextID := 0
+		wireWindowEvents := MakeWireWindowEvents(win, CloseAnswerTimeout)
 
 		executor := features.WindowCommandExecutor{
-			CreateWindow: func(title, url string, width, height int) (string, error) {
+			CreateWindow: func(title, url string, width, height int, windowEvents bool) (string, error) {
 				if title == "" {
 					title = "Window"
 				}
@@ -35,6 +37,17 @@ func MakeRunControlledMode(win features.Windowing, ctrl features.ControlledMode)
 				windows[id] = h
 				mu.Unlock()
 
+				if windowEvents {
+					closeNow, err := wireWindowEvents(h, id, ctrl.Events)
+					if err != nil {
+						log.Println("[controlled] window events for", id, "not enabled:", err)
+					} else {
+						mu.Lock()
+						closers[id] = closeNow
+						mu.Unlock()
+					}
+				}
+
 				go func() {
 					if url != "" {
 						win.Navigate(h, url)
@@ -43,6 +56,7 @@ func MakeRunControlledMode(win features.Windowing, ctrl features.ControlledMode)
 					win.Destroy(h)
 					mu.Lock()
 					delete(windows, id)
+					delete(closers, id)
 					mu.Unlock()
 				}()
 				return id, nil
@@ -50,9 +64,14 @@ func MakeRunControlledMode(win features.Windowing, ctrl features.ControlledMode)
 			DestroyWindow: func(windowID string) error {
 				mu.Lock()
 				h, ok := windows[windowID]
+				closeNow := closers[windowID]
 				mu.Unlock()
 				if !ok {
 					return fmt.Errorf("window %q not found", windowID)
+				}
+				if closeNow != nil {
+					closeNow() // sends window:closed, closes without asking
+					return nil
 				}
 				win.Destroy(h)
 				return nil

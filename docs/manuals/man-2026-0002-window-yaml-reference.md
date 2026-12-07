@@ -5,8 +5,8 @@ document_type: manual
 status: active
 
 created_date: 2026-05-29
-last_updated: 2026-11-19
-document_revision: 2
+last_updated: 2026-12-07
+document_revision: 3
 
 authors:
   - Olivier
@@ -136,6 +136,15 @@ run_backend_script: python3 main.py
 # The subprocess receives WINDOW_SOCK_PATH env var pointing to a Unix socket.
 # See docs/backend-protocol.md for the wire protocol.
 
+# ── Window lifecycle events ──────────────────────────────────────────────────
+
+window_events: true      # default false
+# Sends window:ready / focus / blur / resize / closed to the backend, and asks
+# window:close_requested before closing: reply {"cancel": true} to keep the
+# window open; no reply within 5 s closes it. Without a backend, the page gets
+# a cancelable "window:close_requested" DOM event instead. WINDOW.close()
+# closes without asking. See docs/api/api-2026-0001-backend-protocol.md.
+
 # ── URL mode ──────────────────────────────────────────────────────────────────
 
 url: "https://example.com"
@@ -255,3 +264,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 |---|---|---|---|
 | 1 | 2026-05-29 | Olivier | Initial document, created as `docs/configuration.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned MAN-2026-0002, moved to `docs/manuals/man-2026-0002-window-yaml-reference.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
+| 3 | 2026-12-07 | Claude (agent, for Olivier) | Added `window_events` (PROP-2026-0002 rev 1). |

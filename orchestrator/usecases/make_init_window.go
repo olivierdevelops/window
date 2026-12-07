@@ -13,6 +13,8 @@ import (
 // MakeInitWindow returns a function that binds logFromJS, injects backend.js,
 // binds requested native features, and starts the backend subprocess if configured.
 func MakeInitWindow(win features.Windowing, bridge features.BackendBridge) func(features.WindowHandle, *domain.AppConfig) error {
+	wireWindowEvents := MakeWireWindowEvents(win, CloseAnswerTimeout)
+
 	return func(h features.WindowHandle, cfg *domain.AppConfig) error {
 		if err := win.Bind(h, "logFromJS", func(level, msg string) {
 			log.Println("[js]\t", level+": "+msg)
@@ -32,6 +34,23 @@ func MakeInitWindow(win features.Windowing, bridge features.BackendBridge) func(
 				lib))
 		}
 
+		// closeNow closes the window without asking; nil unless window_events is on.
+		var closeNow func()
+		if cfg.WindowEvents {
+			sink := orchfeatures.MakeBackendEventSink(bridge)
+			if cfg.RunBackendScript == "" {
+				pageSink, err := orchfeatures.MakePageEventSink(win, h)
+				if err != nil {
+					return err
+				}
+				sink = pageSink
+			}
+			var err error
+			if closeNow, err = wireWindowEvents(h, domain.MainWindowID, sink); err != nil {
+				return err
+			}
+		}
+
 		if cfg.RunBackendScript == "" {
 			// No subprocess backend: serve BACKEND.call() from in-process Go
 			// handlers — minimal management, one binary, no socket.
@@ -46,6 +65,14 @@ func MakeInitWindow(win features.Windowing, bridge features.BackendBridge) func(
 		}
 
 		bridge.OnServerPush(func(msg *domain.Message) {
+			if msg.Type == "close" {
+				if closeNow == nil {
+					log.Println(`[backend] {"type":"close"} ignored: window_events is off`)
+					return
+				}
+				closeNow()
+				return
+			}
 			win.SendEvent(h, msg.Function, msg.Data)
 		})
 

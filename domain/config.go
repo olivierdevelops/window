@@ -49,6 +49,9 @@ type AppConfig struct {
 	WASMBackend      string            `yaml:"wasm_backend" json:"wasm_backend"`
 	ControlledScript string            `yaml:"controlled_script" json:"controlled_script"`
 	MacApp           MacAppConfig      `yaml:"mac_app" json:"mac_app"`
+	// WindowEvents opts in to lifecycle events (ready, focus, blur, resize,
+	// close_requested, closed) and the cancellable close (PROP-2026-0002).
+	WindowEvents bool `yaml:"window_events" json:"window_events"`
 }
 
 type MacAppConfig struct {

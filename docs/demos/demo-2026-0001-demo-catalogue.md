@@ -5,8 +5,8 @@ document_type: demo
 status: draft
 
 created_date: 2026-05-29
-last_updated: 2026-11-19
-document_revision: 2
+last_updated: 2026-12-07
+document_revision: 3
 
 authors:
   - Olivier
@@ -188,6 +188,27 @@ Demonstrates the full controlled-mode command set: `create_window`, `navigate`, 
 
 ---
 
+## `lifecycle` — Guarded close (window events)
+
+**Mode:** server · **Backend:** Python (`main.py`) · **Key:** `window_events: true`
+
+A one-textarea "editor" whose backend refuses to close the window while there are unsaved changes:
+
+```text
+ type text ──▶ set_dirty ──▶ backend: dirty
+ click ✕   ──▶ window:close_requested ──▶ backend replies {cancel:true}
+                                          + pushes confirm_close ──▶ page shows prompt
+ "Discard and close" ──▶ backend sends {"type":"close"} ──▶ window:closed ──▶ window gone
+```
+
+The log at the bottom shows every lifecycle event the backend receives (`ready`, `focus`, `blur`,
+`resize`, `closed`). Run: `window demos/lifecycle/window.yaml`.
+
+Verified on macOS 2026-12-07 with an in-process driver (type → ✕ → prompt shown, window still open →
+Discard → closed). Not yet run on Linux or Windows.
+
+---
+
 ## `three` — Three.js 3D game
 
 **Mode:** server · **Backend:** none
@@ -353,3 +374,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 |---|---|---|---|
 | 1 | 2026-05-29 | Olivier | Initial document, created as `docs/demos.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned DEMO-2026-0001, moved to `docs/demos/demo-2026-0001-demo-catalogue.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
+| 3 | 2026-12-07 | Claude (agent, for Olivier) | Added the `lifecycle` demo (PROP-2026-0002). |
