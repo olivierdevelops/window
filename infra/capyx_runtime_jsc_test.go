@@ -135,6 +135,7 @@ func TestCapyxDemoSuitesJSC(t *testing.T) {
 				"  console.log(lines.join('\\n') + '\\nDONE');\n" +
 				"});\n"
 			runJSC(t,
+				readTestdata(t, "jsc_prelude.js"), // timers, which osascript's JSC lacks
 				string(assets.CapyxDOMShimJS),
 				string(assets.CapyxRuntimeJS),
 				harnessJS,

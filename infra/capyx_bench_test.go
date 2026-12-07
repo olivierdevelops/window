@@ -25,7 +25,7 @@ func TestCapyxBenchSmoke(t *testing.T) {
 	if err != nil {
 		t.Fatalf("harness: %v", err)
 	}
-	shim, err := os.ReadFile(filepath.Join("..", "demos", "capyx", "dom_shim.js"))
+	shim, err := os.ReadFile(filepath.Join("..", "assets", "capyx_dom_shim.js"))
 	if err != nil {
 		t.Fatalf("shim: %v", err)
 	}

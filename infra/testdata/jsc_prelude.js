@@ -2,6 +2,21 @@
 // Gives every test file the same tiny reporter: each check prints
 // "PASS <name>" or "FAIL <name>: <why>"; the Go side fails on any FAIL line and
 // requires the final "DONE" sentinel.
+// osascript's JavaScriptCore has no timers. setTimeout runs as a microtask;
+// intervals are registered but never fire on their own (a test that needs
+// ticks drives them explicitly); clear* cancels either.
+if (typeof setTimeout === "undefined") {
+  (function () {
+    var nextId = 1, live = {};
+    globalThis.setTimeout = function (fn) {
+      var id = nextId++; live[id] = true;
+      Promise.resolve().then(function () { if (live[id]) { delete live[id]; fn(); } });
+      return id;
+    };
+    globalThis.setInterval = function () { var id = nextId++; live[id] = true; return id; };
+    globalThis.clearTimeout = globalThis.clearInterval = function (id) { delete live[id]; };
+  })();
+}
 var __results = [];
 function check(name, fn) {
   try {
