@@ -264,12 +264,23 @@ Full descriptions: [docs/demos/demo-2026-0001-demo-catalogue.md](docs/demos/demo
 
 ## Building from source
 
-Requires Go 1.21+ and a C compiler (for `webview_go`).
+Requires Go 1.24+ and a C compiler (for `webview_go`).
 
 ```bash
 git clone https://github.com/your-org/webview_gui
 cd webview_gui
 go build -o window .
+```
+
+Build tasks live in [`commands.perch`](commands.perch) (run with `perch`):
+
+```text
+  perch                    list every command
+  perch doctor             which toolchains are present (go, mingw-w64, podman, bman)
+  perch install            build for this machine ──► bman add ──► ~/Documents/bin/window
+  perch installed          path + version of the global install
+  perch build_all          windows (mingw-w64) + mac + linux (podman) ──► ./builds/
+  perch ci                 go vet + go test -race
 ```
 
 **macOS:** Xcode command-line tools required.  

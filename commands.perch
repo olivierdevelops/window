@@ -1,0 +1,327 @@
+#!/usr/bin/env perch
+name    "window"
+about   "Build, test and install the window binary (webview_gui)"
+version "1.4.0"
+
+# Replaces commands.yaml. Run `perch` for the list, `perch CMD --help` for args.
+#
+#   perch install            build for this machine and install `window` globally with bman
+#   perch build_all          windows + mac + linux (podman) into ./builds/
+#   perch ci                 vet + race tests
+
+BUILDS  = "${script_dir}/builds"
+BIN_DIR = "${home}/Documents/bin"
+
+requires
+    bin "go"
+    bin "bman"
+    bin "file"
+    bin "podman"  optional
+    bin "ssh"     optional
+    bin "rsync"   optional
+    bin "scp"     optional
+    bin "brew"    optional
+    bin "pkg-config" optional
+    bin "x86_64-w64-mingw32-gcc" optional
+    bin "window"  optional          # the bman-installed binary (~/Documents/bin is on PATH)
+    env "HOME"
+    env "PATH"
+    read  "."
+    write "."
+    write BIN_DIR
+end
+
+# ── build ──────────────────────────────────────────────────────────────────
+
+command build
+    description "Cross-compile window for one OS/arch (CGo; Windows uses mingw-w64)"
+    arg os
+        type string
+        description "darwin | linux | windows"
+    end
+    arg arch
+        type string
+        default "arm64"
+        description "arm64 | amd64"
+    end
+    arg output
+        type string
+        description "output path, e.g. ./builds/mac/window"
+    end
+    do
+        mkdir "${BUILDS}"
+        if os == "windows"
+            with_env "GOOS=windows,GOARCH=${arch},CGO_ENABLED=1,CC=x86_64-w64-mingw32-gcc,CXX=x86_64-w64-mingw32-g++,CGO_CFLAGS=-DWEBVIEW_WINAPI=1"
+                go build -trimpath -o "${output}" .
+            end
+        end
+        if os == "darwin"
+            with_env "GOOS=darwin,GOARCH=${arch},CGO_ENABLED=1"
+                go build -trimpath -o "${output}" .
+            end
+        end
+        if os == "linux"
+            with_env "GOOS=linux,GOARCH=${arch},CGO_ENABLED=1"
+                go build -trimpath -o "${output}" .
+            end
+        end
+        print "built ${output}"
+    end
+end
+
+command build_windows
+    description "Windows amd64 → ./builds/windows/window.exe (needs mingw-w64)"
+    do
+        build "-os=windows" "-arch=amd64" "-output=${BUILDS}/windows/window.exe"
+    end
+end
+
+command build_mac
+    description "macOS arm64 → ./builds/mac/window"
+    do
+        build "-os=darwin" "-arch=arm64" "-output=${BUILDS}/mac/window"
+    end
+end
+
+command build_mac_amd64
+    description "macOS amd64 (Intel) → ./builds/mac-amd64/window"
+    do
+        build "-os=darwin" "-arch=amd64" "-output=${BUILDS}/mac-amd64/window"
+    end
+end
+
+command build_linux
+    description "Linux amd64 in a podman container (Dockerfile.builder) → ./builds/linux/window"
+    do
+        have_podman = has_bin "podman"
+        if not have_podman
+            fail "podman is required: run `perch setup`"
+        end
+        mkdir "${BUILDS}/linux"
+        print "building the builder image…"
+        podman build -t go-webview-builder -f Dockerfile.builder .
+        print "building window for linux/amd64…"
+        podman run --rm -v "${script_dir}:/workspace:z" -w /workspace --memory=4g --cpus=2 go-webview-builder sh -c "CGO_ENABLED=1 GOARCH=amd64 go build -trimpath -o ./builds/linux/window ."
+        print "built ${BUILDS}/linux/window"
+    end
+end
+
+command build_linux_remote
+    description "Build on a remote Linux host over ssh, copy the binary back to ./builds/linux/window"
+    arg user
+        type string
+        description "username on the Linux machine"
+    end
+    arg ip
+        type string
+        description "address of the Linux machine"
+    end
+    do
+        host = trim "${user}@${ip}"
+        dir  = trim "/tmp/go-build-${now_unix}"
+        mkdir "${BUILDS}/linux"
+        print "copying the project to ${host}:${dir}…"
+        ssh "${host}" "mkdir -p ${dir}"
+        rsync -az --exclude=builds/ --exclude=.git/ --exclude=node_modules/ ./ "${host}:${dir}/"
+        print "building on ${host}…"
+        ssh "${host}" "cd ${dir} && (dpkg -s libgtk-3-dev >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev pkg-config)) && CGO_ENABLED=1 go build -trimpath -o window ."
+        scp "${host}:${dir}/window" "${BUILDS}/linux/window"
+        ssh "${host}" "rm -rf ${dir}"
+        chmod "${BUILDS}/linux/window" "0755"
+        file "${BUILDS}/linux/window"
+    end
+end
+
+command build_linux_native
+    description "Linux amd64 by local cross-compilation (needs a configured x86_64-linux-gnu toolchain)"
+    do
+        cflags = try_shell "pkg-config --cflags gtk+-3.0 webkit2gtk-4.0"
+        libs   = try_shell "pkg-config --libs gtk+-3.0 webkit2gtk-4.0"
+        mkdir "${BUILDS}/linux"
+        with_env "GOOS=linux,GOARCH=amd64,CGO_ENABLED=1,CC=x86_64-linux-gnu-gcc,CXX=x86_64-linux-gnu-g++,PKG_CONFIG_PATH=/usr/lib/x86_64-linux-gnu/pkgconfig"
+            go build -trimpath -o "${BUILDS}/linux/window" .
+        end
+    end
+end
+
+command build_all
+    description "Windows + macOS + Linux (podman) into ./builds/"
+    do
+        build_windows
+        build_mac
+        build_linux
+        print "all builds complete"
+    end
+end
+
+# ── global install with bman ───────────────────────────────────────────────
+
+command install
+    description "Build window for this machine and install it globally with bman (~/Documents/bin)"
+    do
+        if is_windows
+            fail "install uses bman on macOS/Linux; on Windows copy builds/windows/window.exe yourself"
+        end
+        target_arch = trim "amd64"
+        if is_arm64
+            target_arch = trim "arm64"
+        end
+        out = trim "${BUILDS}/install/${os}-${target_arch}/window"
+        build "-os=${os}" "-arch=${target_arch}" "-output=${out}"
+        try
+            bman remove window
+        rescue
+            print "(no previous window to remove)"
+        end
+        bman add "${out}"
+        installed
+    end
+end
+
+command install_mac
+    description "Build macOS arm64 and install it globally with bman (the old build_mac behaviour)"
+    do
+        build_mac
+        try
+            bman remove window
+        rescue
+            print "(no previous window to remove)"
+        end
+        bman add "${BUILDS}/mac/window"
+        installed
+    end
+end
+
+command uninstall
+    description "Remove the globally installed window (bman)"
+    do
+        bman remove window
+        print "removed window from ${BIN_DIR}"
+    end
+end
+
+command installed
+    description "Show the globally installed window's path and version"
+    do
+        have_window = exists "${BIN_DIR}/window"
+        if not have_window
+            fail "window is not installed in ${BIN_DIR}: run `perch install`"
+        end
+        v = window --version
+        print "${BIN_DIR}/window → ${v}"
+    end
+end
+
+# ── checks ─────────────────────────────────────────────────────────────────
+
+command gotest
+    description "go test ./... (pass -race=true for the race detector)"
+    arg race
+        type bool
+        default false
+        description "run with -race"
+    end
+    do
+        if race
+            go test -race ./...
+        end
+        if not race
+            go test ./...
+        end
+    end
+end
+
+command vet
+    description "go vet ./..."
+    do
+        go vet ./...
+    end
+end
+
+command ci
+    description "vet + race tests (what a CI run should do)"
+    do
+        vet
+        gotest "-race=true"
+    end
+end
+
+# ── setup & housekeeping ───────────────────────────────────────────────────
+
+command setup
+    description "macOS: install mingw-w64 (Windows builds) and podman (Linux builds) with Homebrew"
+    require_os "darwin"
+    do
+        # Predicates are captured first: `if not has_bin "x"` is always true in perch 0.1.x.
+        have_brew  = has_bin "brew"
+        have_mingw = has_bin "x86_64-w64-mingw32-gcc"
+        have_podman = has_bin "podman"
+        if not have_brew
+            fail "Homebrew is required: https://brew.sh"
+        end
+        if have_mingw
+            print "✓ mingw-w64 already installed"
+        end
+        if not have_mingw
+            print "installing mingw-w64…"
+            brew install mingw-w64
+        end
+        if have_podman
+            print "✓ podman already installed"
+        end
+        if not have_podman
+            print "installing podman…"
+            brew install podman
+            podman machine init
+        end
+        try
+            podman machine start
+        rescue
+            print "(podman machine already running)"
+        end
+        print "setup complete: perch build_windows · perch build_mac · perch build_linux"
+    end
+end
+
+command doctor
+    description "Report which build toolchains are available (was test_build)"
+    do
+        have_go     = has_bin "go"
+        have_mingw  = has_bin "x86_64-w64-mingw32-gcc"
+        have_podman = has_bin "podman"
+        have_bman   = has_bin "bman"
+        if have_go
+            v = go version
+            print "✓ ${v}"
+        end
+        if not have_go
+            print "✗ go missing"
+        end
+        if have_mingw
+            print "✓ Windows cross-compiler (mingw-w64)"
+        end
+        if not have_mingw
+            print "✗ Windows cross-compiler missing (brew install mingw-w64)"
+        end
+        if have_podman
+            print "✓ podman (Linux builds)"
+        end
+        if not have_podman
+            print "✗ podman missing (brew install podman)"
+        end
+        if have_bman
+            print "✓ bman (global install)"
+        end
+        if not have_bman
+            print "✗ bman missing (global install)"
+        end
+    end
+end
+
+command clean
+    description "Remove ./builds"
+    do
+        rm "${BUILDS}"
+        print "build artifacts cleaned"
+    end
+end
