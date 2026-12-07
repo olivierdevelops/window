@@ -1,0 +1,17 @@
+{
+  "docs": {
+    "root": "docs",
+    "ignore": [
+      "templates/**",
+      "index/**",
+      "README.md",
+      "*/README.md",
+      "*/index.md"
+    ],
+    "rules": {
+      "DOC-REF-001": "warn",
+      "DOC-TYPE-001": "warn",
+      "DOC-DIR-001": "warn"
+    }
+  }
+}

@@ -98,7 +98,7 @@ The wrapper ships utility classes: `.card`, `.row`, `.grid`, `.btn`, `.muted`,
 
 Both are transpiled by the Capy engine; both produce a plain `window` app.
 
-Format reference: [`docs/authoring-formats.md`](../../docs/authoring-formats.md).
+Format reference: [`docs/manuals/man-2026-0001-authoring-formats.md`](../../docs/manuals/man-2026-0001-authoring-formats.md).
 Public guide: [`site/htmlx.html`](../../site/htmlx.html).
 
 Regression-tested by `go test ./demos/htmlx/`.

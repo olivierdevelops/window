@@ -26,6 +26,18 @@ func ParseCLI() *domain.AppConfig {
 		fmt.Println("1.2.0")
 		return nil
 
+	case "run", "open", "start":
+		// Convenience alias so `window run <config>` behaves like
+		// `window <config>`. With no config given, default to ./window.yaml.
+		// We reassign configPath and fall through to the extension-based
+		// loader below (Go switch cases don't fall through, so this just
+		// continues after the switch).
+		if len(os.Args) > 2 {
+			configPath = os.Args[2]
+		} else {
+			configPath = "./window.yaml"
+		}
+
 	case "--init", "-i", "-init":
 		dir := ""
 		var err error
@@ -161,18 +173,9 @@ func loadCapyx(scriptPath string) (*domain.AppConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("transpile %s: %w", scriptPath, err)
 	}
-	dir, err := os.MkdirTemp("", "capyx_*")
+	dir, err := writeGeneratedFiles("capyx_*", scriptPath, files)
 	if err != nil {
 		return nil, err
-	}
-	for rel, content := range files {
-		full := filepath.Join(dir, rel)
-		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
-			return nil, err
-		}
-		if err := os.WriteFile(full, []byte(content), 0644); err != nil {
-			return nil, err
-		}
 	}
 	return LoadApp(filepath.Join(dir, "window.yaml"), false)
 }
@@ -204,18 +207,9 @@ func transpileSource(library []byte, src, label string) (*domain.AppConfig, erro
 	if err != nil {
 		return nil, fmt.Errorf("transpile %s: %w", label, err)
 	}
-	dir, err := os.MkdirTemp("", "winapp_*")
+	dir, err := writeGeneratedFiles("winapp_*", label, files)
 	if err != nil {
 		return nil, err
-	}
-	for rel, content := range files {
-		full := filepath.Join(dir, rel)
-		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
-			return nil, err
-		}
-		if err := os.WriteFile(full, []byte(content), 0644); err != nil {
-			return nil, err
-		}
 	}
 	return LoadApp(filepath.Join(dir, "window.yaml"), false)
 }
@@ -327,9 +321,20 @@ func printSuiteResult(res *infra.SuiteResult) {
 	fmt.Printf("\n  %d passed, %d failed\n\n", res.Passed, res.Failed)
 }
 
-// materialize writes a generated file map to a fresh temp dir and returns it.
+// materialize writes a generated file map to an output dir and returns it.
 func materialize(files map[string]string) (string, error) {
-	dir, err := os.MkdirTemp("", "capyx_*")
+	return writeGeneratedFiles("capyx_*", "testbench", files)
+}
+
+// writeGeneratedFiles writes a compiled app's file map (window.yaml + static/*)
+// to disk and returns the directory it landed in. By default that is a fresh
+// temp dir named with tempPattern. Set WINDOW_OUT_DIR to redirect output to a
+// persistent directory for debugging — each compiled source gets its own
+// subdirectory there (named after the source file) so generated YAML/HTML can
+// be inspected between runs. When DEBUG=1 or WINDOW_OUT_DIR is set, the chosen
+// directory is reported on stderr.
+func writeGeneratedFiles(tempPattern, label string, files map[string]string) (string, error) {
+	dir, persistent, err := chooseOutputDir(tempPattern, label)
 	if err != nil {
 		return "", err
 	}
@@ -342,7 +347,39 @@ func materialize(files map[string]string) (string, error) {
 			return "", err
 		}
 	}
+	if persistent || os.Getenv("DEBUG") == "1" {
+		fmt.Fprintln(os.Stderr, "window: generated app written to", dir)
+	}
 	return dir, nil
+}
+
+// chooseOutputDir decides where generated files go. With WINDOW_OUT_DIR set it
+// returns <WINDOW_OUT_DIR>/<label> (persistent=true); otherwise a fresh temp
+// dir matching tempPattern (persistent=false).
+func chooseOutputDir(tempPattern, label string) (string, bool, error) {
+	out := os.Getenv("WINDOW_OUT_DIR")
+	if out == "" {
+		dir, err := os.MkdirTemp("", tempPattern)
+		return dir, false, err
+	}
+	dir := filepath.Join(out, sanitizeLabel(label))
+	if err := os.RemoveAll(dir); err != nil {
+		return "", true, err
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", true, err
+	}
+	return dir, true, nil
+}
+
+// sanitizeLabel turns a source path into a filesystem-safe subdirectory name.
+func sanitizeLabel(label string) string {
+	base := filepath.Base(label)
+	base = strings.TrimSuffix(base, filepath.Ext(base))
+	if base == "" || base == "." || base == "/" {
+		return "app"
+	}
+	return base
 }
 
 type noLog struct{}

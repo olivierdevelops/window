@@ -34,9 +34,9 @@ window test --ui demos/capyx/counter.capyx  # interactive component Test Bench
 ```
 
 Authoring formats (`.htmlx`, `.window`, `.capyx`, `.cs`) transpile or compile
-into a runnable app in one step — see [docs/authoring-formats.md](docs/authoring-formats.md).
+into a runnable app in one step — see [docs/manuals/man-2026-0001-authoring-formats.md](docs/manuals/man-2026-0001-authoring-formats.md).
 `.capyx` components are isolated, so you can test them with no browser — see
-[docs/capyx-testing.md](docs/capyx-testing.md).
+[docs/manuals/man-2026-0008-capyx-testing.md](docs/manuals/man-2026-0008-capyx-testing.md).
 
 ---
 
@@ -70,7 +70,7 @@ BACKEND.call("greet", { name: "World" }, ({ data }) => {
 })
 ```
 
-See [docs/backend-protocol.md](docs/backend-protocol.md) for the full protocol.
+See [docs/api/api-2026-0001-backend-protocol.md](docs/api/api-2026-0001-backend-protocol.md) for the full protocol.
 
 ---
 
@@ -93,7 +93,7 @@ const [path]  = await window.NATIVE.dialogs.openFile({ title: "Open…" })
 await window.NATIVE.canvas.drawRect({ canvas_id: "c", x:10, y:10, w:100, h:50, color:"#7c7cff", fill:true })
 ```
 
-See [docs/native-features.md](docs/native-features.md).
+See [docs/api/api-2026-0002-native-features.md](docs/api/api-2026-0002-native-features.md).
 
 ---
 
@@ -122,7 +122,7 @@ wasm_backend: ./app.wasm
 
 The WASM module exposes two exports — `alloc` and `handle` — and receives `BACKEND.call()` requests as JSON. Powered by [wazero](https://wazero.io/) (pure Go, no CGo).
 
-See [docs/wasm-backend.md](docs/wasm-backend.md).
+See [docs/api/api-2026-0005-wasm-backend-contract.md](docs/api/api-2026-0005-wasm-backend-contract.md).
 
 ---
 
@@ -144,7 +144,7 @@ await wm.eval(win, "document.body.style.background = 'navy'")
 await wm.close(win)
 ```
 
-See [docs/controlled-mode.md](docs/controlled-mode.md).
+See [docs/api/api-2026-0004-controlled-mode-protocol.md](docs/api/api-2026-0004-controlled-mode-protocol.md).
 
 ---
 
@@ -194,7 +194,7 @@ static_dirs:
   "/static": ./static/
 ```
 
-Full reference: [docs/configuration.md](docs/configuration.md)
+Full reference: [docs/manuals/man-2026-0002-window-yaml-reference.md](docs/manuals/man-2026-0002-window-yaml-reference.md)
 
 ---
 
@@ -228,7 +228,7 @@ Full reference: [docs/configuration.md](docs/configuration.md)
 | `three` | Three.js 3D scene |
 | `browser` | Browser mode overlay via shadow DOM |
 
-Full descriptions: [docs/demos.md](docs/demos.md)
+Full descriptions: [docs/demos/demo-2026-0001-demo-catalogue.md](docs/demos/demo-2026-0001-demo-catalogue.md)
 
 ---
 
@@ -266,24 +266,27 @@ webview_gui/
 └── demos/                     Example apps
 ```
 
-Architecture details: [docs/architecture.md](docs/architecture.md)
+Architecture details: [docs/architecture/system-overview/arch-2026-0001-package-architecture.md](docs/architecture/system-overview/arch-2026-0001-package-architecture.md)
 
 ---
 
 ## Documentation
 
+Start at **[docs/README.md](docs/README.md)**: the index of manuals, API docs, use cases, goals, roadmap
+and standards. The docs follow the [Documentation, Traceability and Release Standard](docs/DOCUMENTATION.md).
+
 | Document | Contents |
 |----------|----------|
-| [docs/authoring-formats.md](docs/authoring-formats.md) | `.htmlx`, `.cs`, `<component>`, control flow, `.capyx` overview |
-| [docs/capyx-testing.md](docs/capyx-testing.md) | Test `.capyx` components in isolation — `.capytest` format, headless runner, interactive Test Bench (no browser/Selenium) |
-| [docs/configuration.md](docs/configuration.md) | Full `window.yaml` reference |
-| [docs/backend-protocol.md](docs/backend-protocol.md) | Socket IPC protocol, Python client, JS API |
-| [docs/native-features.md](docs/native-features.md) | `NATIVE.fs`, `NATIVE.os`, `NATIVE.dialogs`, `NATIVE.canvas` |
-| [docs/controlled-mode.md](docs/controlled-mode.md) | Controlled mode command protocol |
-| [docs/wasm-backend.md](docs/wasm-backend.md) | WASM module contract, TinyGo example |
-| [docs/demos.md](docs/demos.md) | Demo descriptions and feature matrix |
-| [docs/cli.md](docs/cli.md) | CLI flags and environment variables |
-| [docs/architecture.md](docs/architecture.md) | Package structure, VHCO layers, data flow |
+| [docs/manuals/man-2026-0001-authoring-formats.md](docs/manuals/man-2026-0001-authoring-formats.md) | `.htmlx`, `.cs`, `<component>`, control flow, `.capyx` overview |
+| [docs/manuals/man-2026-0008-capyx-testing.md](docs/manuals/man-2026-0008-capyx-testing.md) | Test `.capyx` components in isolation — `.capytest` format, headless runner, interactive Test Bench (no browser/Selenium) |
+| [docs/manuals/man-2026-0002-window-yaml-reference.md](docs/manuals/man-2026-0002-window-yaml-reference.md) | Full `window.yaml` reference |
+| [docs/api/api-2026-0001-backend-protocol.md](docs/api/api-2026-0001-backend-protocol.md) | Socket IPC protocol, Python client, JS API |
+| [docs/api/api-2026-0002-native-features.md](docs/api/api-2026-0002-native-features.md) | `NATIVE.fs`, `NATIVE.os`, `NATIVE.dialogs`, `NATIVE.canvas` |
+| [docs/api/api-2026-0004-controlled-mode-protocol.md](docs/api/api-2026-0004-controlled-mode-protocol.md) | Controlled mode command protocol |
+| [docs/api/api-2026-0005-wasm-backend-contract.md](docs/api/api-2026-0005-wasm-backend-contract.md) | WASM module contract, TinyGo example |
+| [docs/demos/demo-2026-0001-demo-catalogue.md](docs/demos/demo-2026-0001-demo-catalogue.md) | Demo descriptions and feature matrix |
+| [docs/manuals/man-2026-0003-cli-reference.md](docs/manuals/man-2026-0003-cli-reference.md) | CLI flags and environment variables |
+| [docs/architecture/system-overview/arch-2026-0001-package-architecture.md](docs/architecture/system-overview/arch-2026-0001-package-architecture.md) | Package structure, VHCO layers, data flow |
 
 ---
 

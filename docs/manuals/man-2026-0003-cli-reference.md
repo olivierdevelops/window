@@ -1,0 +1,233 @@
+---
+document_id: MAN-2026-0003
+title: "CLI Reference"
+document_type: manual
+status: active
+
+created_date: 2026-05-29
+last_updated: 2026-11-19
+document_revision: 2
+
+authors:
+  - Olivier
+
+owner: Olivier
+reviewers:
+  - Olivier
+
+systems:
+  - webview_gui
+
+components:
+  - window-cli
+
+affected_versions:
+  from: "1.2.0"
+  to: null
+
+applicable_environments:
+  - macos
+  - linux
+  - windows
+
+audience:
+  - app-authors
+
+scope: "Reference for the `window` command: arguments, flags, subcommands (such as `test`), environment variables and how a path is dispatched by file type."
+
+reason: "Users need the exact commands and flags the `window` binary accepts."
+
+related_documents:
+  - MAN-2026-0002
+  - MAN-2026-0001
+  - MAN-2026-0008
+  - USECASE-2026-0001
+  - USECASE-2026-0005
+  - GOALS-2026-0001
+  - ROADMAP-2026-0001
+
+supersedes: null
+superseded_by: null
+
+strategic_alignment:
+  status: pending
+  reason: "Project goals GOALS-2026-0001 and roadmap ROADMAP-2026-0001 are draft and not yet approved; mappings are recorded once they are."
+  owner: Olivier
+  resolution_due: 2026-12-19
+
+use_case_alignment:
+  status: pending
+  reason: "The canonical use cases USECASE-2026-0001 to 0005 are draft and not yet approved; scenario mappings are recorded once they are."
+  owner: Olivier
+  resolution_due: 2026-12-19
+
+tags:
+  - cli
+  - reference
+
+confidentiality: public
+review_cycle: on-release
+next_review_date: 2027-05-19
+---
+# CLI Reference
+
+> **Status:** Active
+> **Created:** 2026-05-29
+> **Last Updated:** 2026-11-19
+> **Affected Versions:** 1.2.0 and later
+> **Owner:** Olivier
+> **Affected Components:** window-cli
+> **Document ID:** MAN-2026-0003 (revision 2)
+
+## Summary
+
+Reference for the `window` command: arguments, flags, subcommands (such as `test`), environment variables and how a path is dispatched by file type.
+
+## Usage
+
+```
+window [flags | path]
+```
+
+## Commands
+
+### Run an app
+
+```bash
+window demos/hello/window.yaml       # from YAML config
+window demos/hello/window.json       # from JSON config
+window demos/htmlx/hello.htmlx         # matched-pair HTML (transpiled)
+window demos/capy/counter.window       # .window app language (transpiled)
+window demos/capyx/counter.capyx       # reactive VHCO app (compiled)
+window demos/cs/fib.cs                 # CapyScript → JavaScript (transpiled)
+window /path/to/document.md            # view a single file
+window /path/to/image.png              # view a single file
+```
+
+**Authoring formats** (`.htmlx`, `.window`, `.capyx`, `.cs`) are transpiled or
+compiled into a temp `window.yaml` + `static/` tree, then run like any other app.
+See [man-2026-0001-authoring-formats.md](man-2026-0001-authoring-formats.md).
+
+When given a path that is not a recognized config or authoring format,
+`webview_gui` creates a minimal single-file viewer config.
+
+### `test` — test components in isolation
+
+Run `.capyx` component tests with no browser and no Selenium.
+
+```bash
+window test demos/capyx/counter.capytest   # run a suite headlessly (CI; exits non-zero on failure)
+window test --ui demos/capyx/counter.capyx  # open the interactive Test Bench
+```
+
+The headless runner needs Node.js on `PATH`; the `--ui` bench runs in the
+webview and does not. See [man-2026-0008-capyx-testing.md](man-2026-0008-capyx-testing.md) for the
+`.capytest` format and the bench walkthrough.
+
+### `--version` / `-v`
+
+Print the version string and exit.
+
+```bash
+$ window --version
+1.2.0
+```
+
+### `--init [dir]`
+
+Scaffold a new project in the given directory (default: current directory).
+
+```bash
+window --init myapp
+```
+
+Creates:
+```
+myapp/
+├── window.yaml          # template config with all fields documented
+└── static/
+    └── index.html       # starter HTML page
+```
+
+### `--mac-app [config]` (macOS only)
+
+Build a self-contained `.app` bundle.
+
+```bash
+window --mac-app window.yaml
+```
+
+Reads the `mac_app:` section of the config and produces `<title>.app/` in the current directory. The bundle contains:
+- The running `window` binary (no recompile needed)
+- `window.yaml` and all files/dirs listed in `mac_app.files` / `mac_app.dirs`
+- Any extra binaries (e.g. `python3`) from `mac_app.extra_binaries`
+- An optional `.icns` icon
+- `Info.plist` with bundle metadata
+- A `launch` shell script that sets `$PATH` and environment variables
+
+```yaml
+mac_app:
+  icon: icon.icns
+  extra_binaries:
+    - python3
+  files:
+    - ./static
+    - ./window.yaml
+  dirs:
+    - ./assets
+  env:
+    MY_API_KEY: "secret"
+```
+
+## Environment variables
+
+| Variable | Effect |
+|----------|--------|
+| `DEBUG=1` | Enable Go HTTP request logging to stdout; print the generated app directory to stderr |
+| `WINDOW_OUT_DIR=<dir>` | When compiling a `.capyx` / `.htmlx` / `.window` / `.cs` source, write the generated `window.yaml` + `static/*` into `<dir>/<source-name>/` (a persistent, inspectable location) instead of an ephemeral temp dir. Handy for debugging the compiler output. |
+| `DEV_MODE=1` | Server mode only: start the HTTP server but do not open a window |
+| `WINDOW_PORT=<n>` | Use a specific port for the local HTTP server |
+| `WINDOW_SOCK_PATH` | Set by Go; read by backend subprocesses |
+| `WINDOW_CONTROL_SOCK_PATH` | Set by Go; read by controlled-mode subprocesses |
+
+## Exit behaviour
+
+- The process exits when the webview window is closed by the user.
+- In controlled mode, the process exits when the controlled subprocess exits.
+- In proxy mode with a `proxy_command`, the process exits when the proxy command exits.
+
+---
+
+## Project Goals and Roadmap Alignment
+
+Alignment is **pending**: the project goals and roadmap are draft and not yet approved. The mapping below is a candidate and is recorded in front matter once both are approved (owner: Olivier, due 2026-12-19).
+
+| Project Goal / Definition Revision | Roadmap Item / Definition Revision | Local Requirement / UC / Change / Task / Update IDs | Relationship and Specific Contribution | Parent Document / Revision | Evidence or Planned Verification |
+|---|---|---|---|---|---|
+| pending: [GOALS-2026-0001](../goals/goals-2026-0001-project-goals.md) (draft rev 1) | pending: [ROADMAP-2026-0001](../roadmaps/roadmap-2026-0001-product-roadmap.md) (draft rev 1) | whole document | documents: Users need the exact commands and flags the `window` binary accepts | none (pre-standard document) | review on approval of the goals and roadmap |
+
+## Use-Case Alignment
+
+Alignment is **pending**: the canonical use cases are draft and not yet approved (owner: Olivier, due 2026-12-19).
+
+| Canonical Use Case / Revision | Scenario IDs | Local Requirement / UC / Task / Test / Update IDs | Relationship / Specific Contribution | Evidence / Gap |
+|---|---|---|---|---|
+| pending: [USECASE-2026-0001](../use-cases/usecase-2026-0001-run-an-html-app-from-window-yaml.md) (draft rev 1) | to be mapped | whole document | documents: the canonical journey for `--init` and running an app | gap: use case not yet approved |
+| pending: [USECASE-2026-0005](../use-cases/usecase-2026-0005-package-a-macos-app-bundle.md) (draft rev 1) | to be mapped | whole document | documents: the canonical journey for `--mac-app` | gap: use case not yet approved |
+
+## Related Documents
+
+- [MAN-2026-0002](man-2026-0002-window-yaml-reference.md): the configuration file most commands load.
+- [MAN-2026-0001](man-2026-0001-authoring-formats.md): the source formats the CLI dispatches by extension.
+- [MAN-2026-0008](man-2026-0008-capyx-testing.md): the `window test` workflow in depth.
+- [USECASE-2026-0001](../use-cases/usecase-2026-0001-run-an-html-app-from-window-yaml.md): the canonical journey for `--init` and running an app.
+- [USECASE-2026-0005](../use-cases/usecase-2026-0005-package-a-macos-app-bundle.md): the canonical journey for `--mac-app`.
+- [GOALS-2026-0001](../goals/goals-2026-0001-project-goals.md): the draft project goals this document will be aligned to.
+- [ROADMAP-2026-0001](../roadmaps/roadmap-2026-0001-product-roadmap.md): the draft roadmap this document will be aligned to.
+
+## Change History
+
+| Revision | Date | Author | Change |
+|---|---|---|---|
+| 1 | 2026-05-29 | Olivier | Initial document, created as `docs/cli.md` before the documentation standard was adopted. |
+| 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned MAN-2026-0003, moved to `docs/manuals/man-2026-0003-cli-reference.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |

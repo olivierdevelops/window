@@ -1,0 +1,33 @@
+suite "Stopwatch"
+use ./stopwatch.capyx
+
+scenario "starts at zero, showing start"
+    mount stopwatch
+    expect text "0.0s"
+    expect text "start"
+    expect state ticks 0
+    expect state running false
+
+scenario "time display reacts to ticks"
+    mount stopwatch
+    set ticks 7
+    expect text "0.7s"
+    set ticks 30
+    expect text "3.0s"
+
+scenario "running toggles the start/stop button"
+    mount stopwatch
+    expect text "start"
+    expect no text "stop"
+    set running true
+    expect text "stop"
+    expect no text "start"
+
+scenario "reset clears ticks and stops"
+    mount stopwatch
+    set ticks 50
+    set running true
+    click "reset"
+    expect state ticks 0
+    expect state running false
+    expect text "0.0s"

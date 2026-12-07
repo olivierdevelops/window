@@ -56,7 +56,16 @@ func MakeInitWindow(win features.Windowing, bridge features.BackendBridge) func(
 		return win.Bind(h, "__CALL_BACKEND", func(functionName string, data map[string]any) map[string]any {
 			var eventID string
 			id, err := bridge.HandleRequest(functionName, data, func(msg *domain.Message) {
-				win.SendEvent(h, eventID, msg.Data)
+				// Forward the WHOLE message envelope as the event detail,
+				// not just msg.Data. backend.js's listener destructures
+				// `data`, `done`, etc. from the detail — if we send only
+				// msg.Data, the destructure picks `detail.data` which is
+				// undefined (because msg.Data is the payload, not an
+				// envelope), and the JS callback receives no payload.
+				// Forwarding the full Message keeps `detail.data`,
+				// `detail.done`, and `detail.function` available for the
+				// destructure to work correctly.
+				win.SendEvent(h, eventID, msg)
 			})
 			if err != nil {
 				return map[string]any{"err": err.Error()}
