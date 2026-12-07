@@ -6,7 +6,7 @@ status: active
 
 created_date: 2026-05-29
 last_updated: 2026-12-07
-document_revision: 6
+document_revision: 7
 
 authors:
   - Olivier
@@ -130,7 +130,7 @@ Print the version string and exit.
 
 ```bash
 $ window --version
-1.3.1
+1.4.0
 ```
 
 ### `--init [dir]`
@@ -272,3 +272,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 | 4 | 2026-12-07 | Claude (agent, for Olivier) | Version example updated to 1.3.0 (REL-1.3.0). |
 | 5 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0005: `DEV_MODE` prints the bound URL; `WINDOW_PORT` unset/in-use behaviour; bind-once note. |
 | 6 | 2026-12-07 | Claude (agent, for Olivier) | Version example updated to 1.3.1 (REL-1.3.1). |
+| 7 | 2026-12-07 | Claude (agent, for Olivier) | Version example updated to 1.4.0 (REL-1.4.0). |

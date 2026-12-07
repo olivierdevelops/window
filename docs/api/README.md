@@ -24,7 +24,7 @@ Step-by-step user guides (manuals/).
 | ID | Title | Status | Revision | Last updated |
 |---|---|---|---|---|
 | [API-2026-0001](api-2026-0001-backend-protocol.md) | Backend Protocol | active | 4 | 2026-12-07 |
-| [API-2026-0002](api-2026-0002-native-features.md) | Native Features | active | 2 | 2026-11-19 |
+| [API-2026-0002](api-2026-0002-native-features.md) | Native Features | active | 3 | 2026-12-07 |
 | [API-2026-0003](api-2026-0003-device-capabilities.md) | Device Capabilities: cam, mic, speech, screen & input in one line | active | 2 | 2026-11-19 |
 | [API-2026-0004](api-2026-0004-controlled-mode-protocol.md) | Controlled Mode | active | 4 | 2026-12-07 |
 | [API-2026-0005](api-2026-0005-wasm-backend-contract.md) | WASM Backend | active | 2 | 2026-11-19 |

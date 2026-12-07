@@ -8,7 +8,7 @@
 | ID | Title | Status | Rev | Owner | Last updated | Next review |
 |---|---|---|---|---|---|---|
 | [API-2026-0001](../api/api-2026-0001-backend-protocol.md) | Backend Protocol | active | 4 | Olivier | 2026-12-07 | 2027-05-19 |
-| [API-2026-0002](../api/api-2026-0002-native-features.md) | Native Features | active | 2 | Olivier | 2026-11-19 | 2027-05-19 |
+| [API-2026-0002](../api/api-2026-0002-native-features.md) | Native Features | active | 3 | Olivier | 2026-12-07 | 2027-05-19 |
 | [API-2026-0003](../api/api-2026-0003-device-capabilities.md) | Device Capabilities: cam, mic, speech, screen & input in one line | active | 2 | Olivier | 2026-11-19 | 2027-05-19 |
 | [API-2026-0004](../api/api-2026-0004-controlled-mode-protocol.md) | Controlled Mode | active | 4 | Olivier | 2026-12-07 | 2027-05-19 |
 | [API-2026-0005](../api/api-2026-0005-wasm-backend-contract.md) | WASM Backend | active | 2 | Olivier | 2026-11-19 | 2027-05-19 |
@@ -37,7 +37,7 @@
 |---|---|---|---|---|---|---|
 | [MAN-2026-0001](../manuals/man-2026-0001-authoring-formats.md) | Authoring a window app: HTML, JS, custom components, and reactive apps | active | 3 | Olivier | 2026-12-07 | 2027-05-19 |
 | [MAN-2026-0002](../manuals/man-2026-0002-window-yaml-reference.md) | window.yaml Reference | active | 5 | Olivier | 2026-12-07 | 2027-05-19 |
-| [MAN-2026-0003](../manuals/man-2026-0003-cli-reference.md) | CLI Reference | active | 6 | Olivier | 2026-12-07 | 2027-05-19 |
+| [MAN-2026-0003](../manuals/man-2026-0003-cli-reference.md) | CLI Reference | active | 7 | Olivier | 2026-12-07 | 2027-05-19 |
 | [MAN-2026-0004](../manuals/man-2026-0004-using-capy.md) | Using Capy with `window` | active | 3 | Olivier | 2026-12-07 | 2027-05-19 |
 | [MAN-2026-0005](../manuals/man-2026-0005-capy-full-apps.md) | Full `window` apps with Capy — every feature, by example | active | 2 | Olivier | 2026-11-19 | 2027-05-19 |
 | [MAN-2026-0006](../manuals/man-2026-0006-capy-integration.md) | Integrating Capy: define your own syntax, generate any text | active | 3 | Olivier | 2026-12-07 | 2027-05-19 |
@@ -59,6 +59,7 @@
 | [PROP-2026-0003](../proposals/prop-2026-0003-fix-the-2026-12-07-audit.md) | Fix the 2026-12-07 audit findings | implemented | 2 | Olivier | 2026-12-07 | 2027-01-07 |
 | [PROP-2026-0004](../proposals/prop-2026-0004-run-capy-on-its-rust-engine.md) | Run Capy on its Rust engine through the Go binding | implemented | 1 | Olivier | 2026-12-07 | 2027-01-07 |
 | [PROP-2026-0005](../proposals/prop-2026-0005-bind-the-local-server-port-once.md) | Bind the local server port once | implemented | 2 | Olivier | 2026-12-07 | 2027-01-07 |
+| [PROP-2026-0006](../proposals/prop-2026-0006-native-confirm-and-folder-dialogs.md) | Native confirm and folder-picker dialogs | implemented | 2 | Olivier | 2026-12-07 | 2027-01-07 |
 
 ## release
 

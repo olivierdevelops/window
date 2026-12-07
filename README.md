@@ -322,4 +322,4 @@ and standards. The docs follow the [Documentation, Traceability and Release Stan
 
 ## Version
 
-`1.3.1`
+`1.4.0`

@@ -25,7 +25,7 @@ Protocol contracts (api/) or demonstrations (demos/).
 |---|---|---|---|---|
 | [MAN-2026-0001](man-2026-0001-authoring-formats.md) | Authoring a window app: HTML, JS, custom components, and reactive apps | active | 3 | 2026-12-07 |
 | [MAN-2026-0002](man-2026-0002-window-yaml-reference.md) | window.yaml Reference | active | 5 | 2026-12-07 |
-| [MAN-2026-0003](man-2026-0003-cli-reference.md) | CLI Reference | active | 6 | 2026-12-07 |
+| [MAN-2026-0003](man-2026-0003-cli-reference.md) | CLI Reference | active | 7 | 2026-12-07 |
 | [MAN-2026-0004](man-2026-0004-using-capy.md) | Using Capy with `window` | active | 3 | 2026-12-07 |
 | [MAN-2026-0005](man-2026-0005-capy-full-apps.md) | Full `window` apps with Capy — every feature, by example | active | 2 | 2026-11-19 |
 | [MAN-2026-0006](man-2026-0006-capy-integration.md) | Integrating Capy: define your own syntax, generate any text | active | 3 | 2026-12-07 |
