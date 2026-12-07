@@ -170,21 +170,31 @@ func parseExpect(rest string) (map[string]any, error) {
 	kind, tail := splitFirst(rest)
 	switch kind {
 	case "text":
+		// An empty argument would match every page and always pass.
+		if tail == "" {
+			return nil, fmt.Errorf("expect text needs the text to look for, e.g. `expect text \"Saved\"`")
+		}
 		return map[string]any{"op": "expectText", "value": stripQuotes(tail)}, nil
 	case "no":
 		k2, t2 := splitFirst(tail)
 		if k2 != "text" {
 			return nil, fmt.Errorf("expect no must be `expect no text ...`")
 		}
+		if t2 == "" {
+			return nil, fmt.Errorf("expect no text needs the text that must be absent, e.g. `expect no text \"Error\"`")
+		}
 		return map[string]any{"op": "expectText", "value": stripQuotes(t2), "negate": true}, nil
 	case "state":
 		field, val := splitFirst(tail)
-		if field == "" {
-			return nil, fmt.Errorf("expect state needs a field and value")
+		if field == "" || val == "" {
+			return nil, fmt.Errorf("expect state needs a field and value, e.g. `expect state count 3`")
 		}
 		return map[string]any{"op": "expectState", "field": field, "value": parseValue(val)}, nil
 	case "count":
 		sel, nStr := splitFirst(tail)
+		if sel == "" || nStr == "" {
+			return nil, fmt.Errorf("expect count needs a selector and a number, e.g. `expect count .item 3`")
+		}
 		n, err := strconv.Atoi(strings.TrimSpace(nStr))
 		if err != nil {
 			return nil, fmt.Errorf("expect count needs a number: %w", err)
@@ -207,6 +217,9 @@ func parseExpect(rest string) (map[string]any, error) {
 		return step, nil
 	case "class":
 		sel, cls := splitFirst(tail)
+		if sel == "" || cls == "" {
+			return nil, fmt.Errorf("expect class needs a selector and a class, e.g. `expect class .tab active`")
+		}
 		return map[string]any{"op": "expectClass", "selector": sel, "class": stripQuotes(cls)}, nil
 	}
 	return nil, fmt.Errorf("unknown expectation %q", kind)

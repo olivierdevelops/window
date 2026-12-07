@@ -125,12 +125,34 @@ func parseSeq(lines []string, i int, stops []*regexp.Regexp) ([]cfNode, int, err
 				return nil, 0, err
 			}
 			nodes, i = append(nodes, n), next
+		case strayDirective(trimmed) != "":
+			// A closer or branch marker that no enclosing construct is waiting
+			// for (it was not in stops) would otherwise leak into the HTML.
+			return nil, 0, fmt.Errorf("line %d: stray %s %s", i+1, trimmed, strayDirective(trimmed))
 		default:
 			nodes = append(nodes, cfText{lines[i]})
 			i++
 		}
 	}
 	return nodes, i, nil
+}
+
+// strayDirective explains which construct a closer/branch line belongs to, or
+// returns "" when the line is not such a directive.
+func strayDirective(trimmed string) string {
+	switch {
+	case reForClose.MatchString(trimmed):
+		return "has no matching {#for}"
+	case reIfClose.MatchString(trimmed):
+		return "has no matching {#if}"
+	case reElif.MatchString(trimmed), reElse.MatchString(trimmed):
+		return "is only allowed inside {#if} … {/if}"
+	case reMatchClose.MatchString(trimmed):
+		return "has no matching {#match}"
+	case reCase.MatchString(trimmed), reDefault.MatchString(trimmed):
+		return "is only allowed inside {#match} … {/match}"
+	}
+	return ""
 }
 
 func parseFor(lines []string, i int) (cfNode, int, error) {
