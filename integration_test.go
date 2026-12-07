@@ -7,6 +7,8 @@ package main_test
 // These tests require a working Go toolchain and the demos/ directory.
 
 import (
+	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -14,7 +16,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,46 +39,68 @@ func buildBinary(t *testing.T) string {
 	return bin
 }
 
-// freePort returns an available TCP port.
-func freePort(t *testing.T) int {
+// servingRE matches the line `window` prints in DEV_MODE once its server holds
+// a port (PROP-2026-0005).
+var servingRE = regexp.MustCompile(`window: serving http://127\.0\.0\.1:(\d+)`)
+
+// startDemoServer starts `window <yamlPath>` with DEV_MODE=1 and no
+// WINDOW_PORT, so the server binds a port of the OS's choosing, and returns that
+// port as the server reports it. The test never picks a port itself: a port
+// picked here and bound later by the child could be taken in between, and the
+// test would then talk to another process (PROP-2026-0005).
+func startDemoServer(t *testing.T, bin, yamlPath string) int {
 	t.Helper()
-	ln, err := net.Listen("tcp", ":0")
+	cmd := exec.Command(bin, yamlPath)
+	env := []string{"DEV_MODE=1"}
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "WINDOW_PORT=") {
+			env = append(env, kv)
+		}
+	}
+	cmd.Env = env
+	cmd.Stdout = os.Stdout
+	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
-	return port
-}
-
-// startDemoServer starts `window <yamlPath>` with DEV_MODE=1 and WINDOW_PORT=<port>.
-// Returns a cleanup function that kills the process.
-func startDemoServer(t *testing.T, bin, yamlPath string, port int) {
-	t.Helper()
-	cmd := exec.Command(bin, yamlPath)
-	cmd.Env = append(os.Environ(), "DEV_MODE=1", fmt.Sprintf("WINDOW_PORT=%d", port))
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start %s: %v", yamlPath, err)
 	}
+
+	ports := make(chan int, 1)
+	exited := make(chan struct{})
+	go func() {
+		// Forward the child's stderr and watch for the serving line. EOF means
+		// the child closed stderr: it exited.
+		defer close(exited)
+		sc := bufio.NewScanner(stderr)
+		for sc.Scan() {
+			line := sc.Text()
+			fmt.Fprintln(os.Stderr, line)
+			if m := servingRE.FindStringSubmatch(line); m != nil {
+				port, _ := strconv.Atoi(m[1])
+				select {
+				case ports <- port:
+				default:
+				}
+			}
+		}
+	}()
 	t.Cleanup(func() {
 		cmd.Process.Kill()
+		<-exited
 		cmd.Wait()
 	})
 
-	// Wait up to 5s for the server to accept connections
-	addr := fmt.Sprintf("127.0.0.1:%d", port)
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
-		if err == nil {
-			conn.Close()
-			return
-		}
-		time.Sleep(100 * time.Millisecond)
+	select {
+	case port := <-ports:
+		return port // the listener is bound before the line is printed
+	case <-exited:
+		t.Fatalf("%s exited before serving", yamlPath)
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s did not report its address within 10 s", yamlPath)
 	}
-	t.Fatalf("server at %s did not become ready", addr)
+	return 0
 }
 
 // httpGet fetches a URL and returns the response body as a string.
@@ -140,12 +166,11 @@ func TestCLI_Init_CreatesScaffold(t *testing.T) {
 
 func TestDemo_Hello_ServesHTML(t *testing.T) {
 	bin := buildBinary(t)
-	port := freePort(t)
 	yamlPath, err := filepath.Abs("demos/hello/window.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	startDemoServer(t, bin, yamlPath, port)
+	port := startDemoServer(t, bin, yamlPath)
 
 	body := httpGet(t, fmt.Sprintf("http://127.0.0.1:%d/", port))
 	if !strings.Contains(body, "Hello") {
@@ -155,9 +180,8 @@ func TestDemo_Hello_ServesHTML(t *testing.T) {
 
 func TestDemo_Hello_StaticDir_NotFoundFor404(t *testing.T) {
 	bin := buildBinary(t)
-	port := freePort(t)
 	yamlPath, _ := filepath.Abs("demos/hello/window.yaml")
-	startDemoServer(t, bin, yamlPath, port)
+	port := startDemoServer(t, bin, yamlPath)
 
 	// Nonexistent path under /static/ should return 404 (not panic or 500)
 	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/static/does_not_exist.png", port))
@@ -172,9 +196,8 @@ func TestDemo_Hello_StaticDir_NotFoundFor404(t *testing.T) {
 
 func TestDemo_Dashboard_ServesHTML(t *testing.T) {
 	bin := buildBinary(t)
-	port := freePort(t)
 	yamlPath, _ := filepath.Abs("demos/dashboard/window.yaml")
-	startDemoServer(t, bin, yamlPath, port)
+	port := startDemoServer(t, bin, yamlPath)
 
 	body := httpGet(t, fmt.Sprintf("http://127.0.0.1:%d/", port))
 	if len(body) == 0 {
@@ -184,9 +207,8 @@ func TestDemo_Dashboard_ServesHTML(t *testing.T) {
 
 func TestDemo_FileExplorer_ServesHTML(t *testing.T) {
 	bin := buildBinary(t)
-	port := freePort(t)
 	yamlPath, _ := filepath.Abs("demos/file_explorer/window.yaml")
-	startDemoServer(t, bin, yamlPath, port)
+	port := startDemoServer(t, bin, yamlPath)
 
 	body := httpGet(t, fmt.Sprintf("http://127.0.0.1:%d/", port))
 	if len(body) == 0 {
@@ -196,9 +218,8 @@ func TestDemo_FileExplorer_ServesHTML(t *testing.T) {
 
 func TestDemo_Terminal_ServesHTML(t *testing.T) {
 	bin := buildBinary(t)
-	port := freePort(t)
 	yamlPath, _ := filepath.Abs("demos/terminal/window.yaml")
-	startDemoServer(t, bin, yamlPath, port)
+	port := startDemoServer(t, bin, yamlPath)
 
 	body := httpGet(t, fmt.Sprintf("http://127.0.0.1:%d/", port))
 	if len(body) == 0 {
@@ -208,9 +229,8 @@ func TestDemo_Terminal_ServesHTML(t *testing.T) {
 
 func TestDemo_Counter_ServesHTML(t *testing.T) {
 	bin := buildBinary(t)
-	port := freePort(t)
 	yamlPath, _ := filepath.Abs("demos/counter/window.yaml")
-	startDemoServer(t, bin, yamlPath, port)
+	port := startDemoServer(t, bin, yamlPath)
 
 	body := httpGet(t, fmt.Sprintf("http://127.0.0.1:%d/", port))
 	if len(body) == 0 {
@@ -226,7 +246,6 @@ func TestDemo_Counter_ServesHTML(t *testing.T) {
 
 func TestBinary_ServerMode_HTTP(t *testing.T) {
 	bin := buildBinary(t)
-	port := freePort(t)
 
 	dir := t.TempDir()
 	html := `<!DOCTYPE html><html><body>integration</body></html>`
@@ -235,7 +254,7 @@ func TestBinary_ServerMode_HTTP(t *testing.T) {
 	yamlPath := filepath.Join(dir, "window.yaml")
 	os.WriteFile(yamlPath, []byte(yaml), 0644)
 
-	startDemoServer(t, bin, yamlPath, port)
+	port := startDemoServer(t, bin, yamlPath)
 
 	body := httpGet(t, fmt.Sprintf("http://127.0.0.1:%d/", port))
 	if !strings.Contains(body, "integration") {
@@ -248,4 +267,26 @@ func min(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// vhco:test http_server.bind_once -- WINDOW_PORT already in use: the binary exits 1 with the bind error and never reports serving (PROP-2026-0005 R2)
+func TestBinary_PortInUse_ExitsWithError(t *testing.T) {
+	bin := buildBinary(t)
+	taken, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	port := taken.Addr().(*net.TCPAddr).Port
+
+	cmd := exec.Command(bin, "demos/hello/window.yaml")
+	cmd.Env = append(os.Environ(), "DEV_MODE=1", fmt.Sprintf("WINDOW_PORT=%d", port))
+	out, err := cmd.CombinedOutput()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 1 {
+		t.Fatalf("exit = %v, want status 1\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "address already in use") || servingRE.Match(out) {
+		t.Errorf("output = %q, want the bind error and no serving line", out)
+	}
 }

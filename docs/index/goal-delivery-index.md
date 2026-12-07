@@ -25,6 +25,7 @@ Downstream document → strategic alignment (DOCUMENTATION.md §4.30). Goal → 
 | [PROP-2026-0002](../proposals/prop-2026-0002-window-lifecycle-events-and-cancellable-close.md) | proposal | pending          # GOALS-2026-0001 rev 1 and ROADMAP-2026-0001 rev 1 are still drafts |  |
 | [PROP-2026-0003](../proposals/prop-2026-0003-fix-the-2026-12-07-audit.md) | proposal | pending          # GOALS-2026-0001 and ROADMAP-2026-0001 are drafts |  |
 | [PROP-2026-0004](../proposals/prop-2026-0004-run-capy-on-its-rust-engine.md) | proposal | pending          # GOALS-2026-0001 and ROADMAP-2026-0001 are drafts |  |
+| [PROP-2026-0005](../proposals/prop-2026-0005-bind-the-local-server-port-once.md) | proposal | pending          # GOALS-2026-0001 and ROADMAP-2026-0001 are drafts |  |
 | [REL-1.3.0](../releases/v1/rel-1.3.0-release-notes.md) | release | pending          # GOALS-2026-0001 and ROADMAP-2026-0001 are drafts |  |
 | [RES-2026-0001](../research/res-2026-0001-capy-missing-features.md) | research | pending | 2026-12-19 |
 | [RES-2026-0002](../research/res-2026-0002-capy-angle-bracket-html.md) | research | pending | 2026-12-19 |
