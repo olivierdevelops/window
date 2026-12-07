@@ -37,7 +37,7 @@
 |---|---|---|---|---|---|---|
 | [MAN-2026-0001](../manuals/man-2026-0001-authoring-formats.md) | Authoring a window app: HTML, JS, custom components, and reactive apps | active | 3 | Olivier | 2026-12-07 | 2027-05-19 |
 | [MAN-2026-0002](../manuals/man-2026-0002-window-yaml-reference.md) | window.yaml Reference | active | 5 | Olivier | 2026-12-07 | 2027-05-19 |
-| [MAN-2026-0003](../manuals/man-2026-0003-cli-reference.md) | CLI Reference | active | 5 | Olivier | 2026-12-07 | 2027-05-19 |
+| [MAN-2026-0003](../manuals/man-2026-0003-cli-reference.md) | CLI Reference | active | 6 | Olivier | 2026-12-07 | 2027-05-19 |
 | [MAN-2026-0004](../manuals/man-2026-0004-using-capy.md) | Using Capy with `window` | active | 3 | Olivier | 2026-12-07 | 2027-05-19 |
 | [MAN-2026-0005](../manuals/man-2026-0005-capy-full-apps.md) | Full `window` apps with Capy — every feature, by example | active | 2 | Olivier | 2026-11-19 | 2027-05-19 |
 | [MAN-2026-0006](../manuals/man-2026-0006-capy-integration.md) | Integrating Capy: define your own syntax, generate any text | active | 3 | Olivier | 2026-12-07 | 2027-05-19 |
