@@ -6,7 +6,7 @@ status: active
 
 created_date: 2026-05-29
 last_updated: 2026-12-07
-document_revision: 3
+document_revision: 4
 
 authors:
   - Olivier
@@ -130,7 +130,7 @@ Print the version string and exit.
 
 ```bash
 $ window --version
-1.2.0
+1.3.0
 ```
 
 ### `--init [dir]`
@@ -258,3 +258,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 | 1 | 2026-05-29 | Olivier | Initial document, created as `docs/cli.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned MAN-2026-0003, moved to `docs/manuals/man-2026-0003-cli-reference.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
 | 3 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0003: added "Errors" (fatal errors always on stderr, API-05); "Exit behaviour" now covers signals, exit statuses and process-tree shutdown. |
+| 4 | 2026-12-07 | Claude (agent, for Olivier) | Version example updated to 1.3.0 (REL-1.3.0). |

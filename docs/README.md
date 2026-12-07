@@ -52,6 +52,9 @@ docs/
 ## Proposals, decisions and plans
 
 - [PROP-2026-0001](proposals/prop-2026-0001-capy-keyword-html.md): Capy HTML — writing HTML *through* Capy (under-review)
+- [PROP-2026-0002](proposals/prop-2026-0002-window-lifecycle-events-and-cancellable-close.md): Window lifecycle events and cancellable close (implemented)
+- [PROP-2026-0003](proposals/prop-2026-0003-fix-the-2026-12-07-audit.md): Fix the 2026-12-07 audit findings (implemented)
+- [PROP-2026-0004](proposals/prop-2026-0004-run-capy-on-its-rust-engine.md): Run Capy on its Rust engine through the Go binding (implemented)
 
 ## Research, demos and reports
 

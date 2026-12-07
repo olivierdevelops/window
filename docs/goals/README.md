@@ -25,7 +25,7 @@ Rules (standards/) or delivery sequencing (roadmaps/).
 
 | ID | Title | Status | Revision | Last updated |
 |---|---|---|---|---|
-| [GOALS-2026-0001](goals-2026-0001-project-goals.md) | webview_gui Project Goals | draft | 1 | 2026-11-19 |
+| [GOALS-2026-0001](goals-2026-0001-project-goals.md) | webview_gui Project Goals | draft | 3 | 2026-12-07 |
 
 ## Deprecated, superseded and archived documents
 

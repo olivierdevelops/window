@@ -8,7 +8,7 @@ Canonical use cases and the downstream documents that propose, implement, verify
 | Use case | Title | Status | Rev |
 |---|---|---|---|
 | [USECASE-2026-0001](../use-cases/usecase-2026-0001-run-an-html-app-from-window-yaml.md) | Run an HTML app from window.yaml | draft | 1 |
-| [USECASE-2026-0002](../use-cases/usecase-2026-0002-connect-an-any-language-backend.md) | Connect an any-language backend | draft | 1 |
+| [USECASE-2026-0002](../use-cases/usecase-2026-0002-connect-an-any-language-backend.md) | Connect an any-language backend | draft | 2 |
 | [USECASE-2026-0003](../use-cases/usecase-2026-0003-author-and-run-a-capyx-app.md) | Author and run a .capyx app | draft | 1 |
 | [USECASE-2026-0004](../use-cases/usecase-2026-0004-test-capyx-components-headlessly.md) | Test .capyx components without a browser | draft | 1 |
 | [USECASE-2026-0005](../use-cases/usecase-2026-0005-package-a-macos-app-bundle.md) | Package a macOS .app bundle | draft | 1 |
@@ -24,6 +24,7 @@ Canonical use cases and the downstream documents that propose, implement, verify
 | [API-2026-0005](../api/api-2026-0005-wasm-backend-contract.md) | api | pending |
 | [ARCH-2026-0001](../architecture/system-overview/arch-2026-0001-package-architecture.md) | architecture | pending |
 | [DEMO-2026-0001](../demos/demo-2026-0001-demo-catalogue.md) | demo | pending |
+| [INC-2026-0001](../incidents/inc-2026-0001-server-push-crashes-the-window-on.md) | incident | pending |
 | [MAN-2026-0001](../manuals/man-2026-0001-authoring-formats.md) | manual | pending |
 | [MAN-2026-0002](../manuals/man-2026-0002-window-yaml-reference.md) | manual | pending |
 | [MAN-2026-0003](../manuals/man-2026-0003-cli-reference.md) | manual | pending |
@@ -33,6 +34,9 @@ Canonical use cases and the downstream documents that propose, implement, verify
 | [MAN-2026-0007](../manuals/man-2026-0007-capyx-reactive-apps.md) | manual | pending |
 | [MAN-2026-0008](../manuals/man-2026-0008-capyx-testing.md) | manual | pending |
 | [PROP-2026-0001](../proposals/prop-2026-0001-capy-keyword-html.md) | proposal | pending |
+| [PROP-2026-0002](../proposals/prop-2026-0002-window-lifecycle-events-and-cancellable-close.md) | proposal | pending          # needs new scenarios in USECASE-2026-0002; none exists yet |
+| [PROP-2026-0003](../proposals/prop-2026-0003-fix-the-2026-12-07-audit.md) | proposal | pending |
+| [PROP-2026-0004](../proposals/prop-2026-0004-run-capy-on-its-rust-engine.md) | proposal | pending |
 | [RES-2026-0001](../research/res-2026-0001-capy-missing-features.md) | research | pending |
 | [RES-2026-0002](../research/res-2026-0002-capy-angle-bracket-html.md) | research | pending |
 | [STD-2026-0001](../standards/std-2026-0001-engineering-philosophy.md) | standard | not-applicable |

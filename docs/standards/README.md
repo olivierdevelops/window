@@ -28,8 +28,8 @@ Project outcomes (goals/) or sequencing (roadmaps/).
 | [STD-2026-0001](std-2026-0001-engineering-philosophy.md) | Engineering Philosophy | draft | 1 | 2026-11-19 |
 | [STD-2026-0002](std-2026-0002-codebase-rules.md) | Codebase Rules | draft | 1 | 2026-11-19 |
 | [STD-2026-0003](std-2026-0003-architecture-rules.md) | Architecture Rules | draft | 1 | 2026-11-19 |
-| [STD-2026-0004](std-2026-0004-quality-expectations.md) | Quality Expectations and Validation Gates | draft | 1 | 2026-11-19 |
-| [STD-2026-0005](std-2026-0005-exceptions.md) | Exceptions Register | draft | 1 | 2026-11-19 |
+| [STD-2026-0004](std-2026-0004-quality-expectations.md) | Quality Expectations and Validation Gates | draft | 2 | 2026-12-07 |
+| [STD-2026-0005](std-2026-0005-exceptions.md) | Exceptions Register | draft | 3 | 2026-12-07 |
 
 ## Deprecated, superseded and archived documents
 

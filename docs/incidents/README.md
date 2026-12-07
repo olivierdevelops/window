@@ -21,7 +21,9 @@ Reusable fixes (troubleshooting/).
 
 ## Active documents
 
-None yet.
+| ID | Title | Status | Revision | Last updated |
+|---|---|---|---|---|
+| [INC-2026-0001](inc-2026-0001-server-push-crashes-the-window-on.md) | Server push crashes the window on macOS 27 (JavaScript evaluated off the main thread) | mitigated | 1 | 2026-12-07 |
 
 ## Deprecated, superseded and archived documents
 

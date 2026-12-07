@@ -23,7 +23,7 @@ Explanations (manuals/).
 
 | ID | Title | Status | Revision | Last updated |
 |---|---|---|---|---|
-| [DEMO-2026-0001](demo-2026-0001-demo-catalogue.md) | Demos | draft | 2 | 2026-11-19 |
+| [DEMO-2026-0001](demo-2026-0001-demo-catalogue.md) | Demos | draft | 3 | 2026-12-07 |
 
 ## Deprecated, superseded and archived documents
 

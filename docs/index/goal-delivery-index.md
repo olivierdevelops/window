@@ -12,6 +12,7 @@ Downstream document → strategic alignment (DOCUMENTATION.md §4.30). Goal → 
 | [API-2026-0005](../api/api-2026-0005-wasm-backend-contract.md) | api | pending | 2026-12-19 |
 | [ARCH-2026-0001](../architecture/system-overview/arch-2026-0001-package-architecture.md) | architecture | pending | 2026-12-19 |
 | [DEMO-2026-0001](../demos/demo-2026-0001-demo-catalogue.md) | demo | pending | 2026-12-19 |
+| [INC-2026-0001](../incidents/inc-2026-0001-server-push-crashes-the-window-on.md) | incident | pending |  |
 | [MAN-2026-0001](../manuals/man-2026-0001-authoring-formats.md) | manual | pending | 2026-12-19 |
 | [MAN-2026-0002](../manuals/man-2026-0002-window-yaml-reference.md) | manual | pending | 2026-12-19 |
 | [MAN-2026-0003](../manuals/man-2026-0003-cli-reference.md) | manual | pending | 2026-12-19 |
@@ -21,6 +22,9 @@ Downstream document → strategic alignment (DOCUMENTATION.md §4.30). Goal → 
 | [MAN-2026-0007](../manuals/man-2026-0007-capyx-reactive-apps.md) | manual | pending | 2026-12-19 |
 | [MAN-2026-0008](../manuals/man-2026-0008-capyx-testing.md) | manual | pending | 2026-12-19 |
 | [PROP-2026-0001](../proposals/prop-2026-0001-capy-keyword-html.md) | proposal | pending | 2026-12-19 |
+| [PROP-2026-0002](../proposals/prop-2026-0002-window-lifecycle-events-and-cancellable-close.md) | proposal | pending          # GOALS-2026-0001 rev 1 and ROADMAP-2026-0001 rev 1 are still drafts |  |
+| [PROP-2026-0003](../proposals/prop-2026-0003-fix-the-2026-12-07-audit.md) | proposal | pending          # GOALS-2026-0001 and ROADMAP-2026-0001 are drafts |  |
+| [PROP-2026-0004](../proposals/prop-2026-0004-run-capy-on-its-rust-engine.md) | proposal | pending          # GOALS-2026-0001 and ROADMAP-2026-0001 are drafts |  |
 | [RES-2026-0001](../research/res-2026-0001-capy-missing-features.md) | research | pending | 2026-12-19 |
 | [RES-2026-0002](../research/res-2026-0002-capy-angle-bracket-html.md) | research | pending | 2026-12-19 |
 | [STD-2026-0001](../standards/std-2026-0001-engineering-philosophy.md) | standard | pending | 2026-12-19 |

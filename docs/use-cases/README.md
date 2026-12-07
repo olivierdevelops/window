@@ -26,7 +26,7 @@ Proposal-local UC-NN rows or code-level VHCO use cases.
 | ID | Title | Status | Revision | Last updated |
 |---|---|---|---|---|
 | [USECASE-2026-0001](usecase-2026-0001-run-an-html-app-from-window-yaml.md) | Run an HTML app from window.yaml | draft | 1 | 2026-11-19 |
-| [USECASE-2026-0002](usecase-2026-0002-connect-an-any-language-backend.md) | Connect an any-language backend | draft | 1 | 2026-11-19 |
+| [USECASE-2026-0002](usecase-2026-0002-connect-an-any-language-backend.md) | Connect an any-language backend | draft | 2 | 2026-12-07 |
 | [USECASE-2026-0003](usecase-2026-0003-author-and-run-a-capyx-app.md) | Author and run a .capyx app | draft | 1 | 2026-11-19 |
 | [USECASE-2026-0004](usecase-2026-0004-test-capyx-components-headlessly.md) | Test .capyx components without a browser | draft | 1 | 2026-11-19 |
 | [USECASE-2026-0005](usecase-2026-0005-package-a-macos-app-bundle.md) | Package a macOS .app bundle | draft | 1 | 2026-11-19 |
