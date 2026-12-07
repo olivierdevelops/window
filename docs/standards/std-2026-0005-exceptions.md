@@ -6,7 +6,7 @@ status: draft
 
 created_date: 2026-11-19
 last_updated: 2026-12-07
-document_revision: 2
+document_revision: 3
 
 authors:
   - Olivier
@@ -154,7 +154,7 @@ scope; they follow that standard's own process.
 | Scope | The single `replace github.com/olivierdevelops/capy => …` line in `go.mod`, on development branches only |
 | Expiry | 2026-12-19 |
 | Condition | Before approval the replace must point to a checkout that builds, or be removed in favour of the tagged `v0.20.0`; never present in a release (REF-2026-0001 §32) |
-| **Outcome** | **Withdrawn 2026-12-07.** The replace was removed. The tag `v0.20.0` could not be used because its `go.mod` declares `github.com/luowensheng/capy`. `go.mod` now requires `v0.20.1-0.20260913223039-ca4ce021c2dc` (commit `ca4ce02`, the last with Go code) from GitHub via the public Go proxy. Capy moved to Rust in `1c97a6b`, so later tags have no Go package. GATE-001, GATE-002 and GATE-006 pass on a clean checkout (STD-2026-0004, observation 2026-12-07). |
+| **Outcome** | **Withdrawn 2026-12-07.** The replace was removed. The tag `v0.20.0` could not be used because its `go.mod` declares `github.com/luowensheng/capy`. `go.mod` now requires `v0.20.1-0.20260913223039-ca4ce021c2dc` (commit `ca4ce02`, the last with Go code) from GitHub via the public Go proxy. Capy moved to Rust in `1c97a6b`, so later tags have no Go package. GATE-001, GATE-002 and GATE-006 pass on a clean checkout (STD-2026-0004, observation 2026-12-07). The same day the pin was replaced by the Rust engine's Go binding `capy/rust/gobind` v0.12.1 (PROP-2026-0004), still with no replace. |
 
 ```text
  before                                         after
@@ -216,3 +216,4 @@ Owner: Olivier. Review when any trigger in `review_triggers` fires, and at least
 |---|---|---|---|
 | 1 | 2026-11-19 | Olivier (drafted by Claude agent) | Initial register with three requested exceptions (EXC-001..003) |
 | 2 | 2026-12-07 | Claude (agent, for Olivier) | EXC-003 withdrawn: the local Capy replace was removed and capy pinned to the last Go commit as a pseudo-version. |
+| 3 | 2026-12-07 | Claude (agent, for Olivier) | EXC-003 outcome: notes the move to `capy/rust/gobind` (PROP-2026-0004). |

@@ -7,22 +7,23 @@ package htmlxdemos_test
 // engine directly (pure Go, no CGo/webview), so it runs fast in CI.
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/olivierdevelops/capy"
+	rustbind "github.com/olivierdevelops/capy/rust/gobind"
 	"webview_gui/infra"
 )
 
-func loadLib(t *testing.T) *capy.Library {
+func loadLib(t *testing.T) *rustbind.Library {
 	t.Helper()
 	src, err := os.ReadFile(filepath.Join("..", "..", "assets", "htmlx.capy"))
 	if err != nil {
 		t.Fatalf("read htmlx.capy: %v", err)
 	}
-	lib, err := capy.NewLibrary(string(src))
+	lib, err := infra.NewCapyLibrary(string(src))
 	if err != nil {
 		t.Fatalf("compile htmlx.capy: %v", err)
 	}
@@ -57,7 +58,7 @@ func TestHTMLXDemosGenerate(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: control-flow expansion failed: %v", src, err)
 			}
-			primary, files, err := lib.RunMulti(expanded)
+			primary, files, err := lib.RunMulti(context.Background(), expanded)
 			if err != nil {
 				t.Fatalf("%s did not compile: %v", src, err)
 			}
@@ -76,7 +77,7 @@ func TestHTMLXRejectsMismatchedTags(t *testing.T) {
 	bad := `<app title="X" width="640" height="520">
   <div class="card"><p>"oops"</div>
 </app>`
-	if _, _, err := lib.RunMulti(bad); err == nil {
+	if _, _, err := lib.RunMulti(context.Background(), bad); err == nil {
 		t.Fatal("expected a transpile error for mismatched </div> closing a <p>, got none")
 	}
 }

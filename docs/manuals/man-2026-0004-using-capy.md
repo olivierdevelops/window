@@ -5,8 +5,8 @@ document_type: manual
 status: active
 
 created_date: 2026-05-29
-last_updated: 2026-11-19
-document_revision: 2
+last_updated: 2026-12-07
+document_revision: 3
 
 authors:
   - Olivier
@@ -139,12 +139,12 @@ binary holds any handlers.
 ## 2. Install Capy
 
 ```sh
-# CLI — for a build step or your dev loop
-go install github.com/olivierdevelops/capy/cmd/capy@latest
+# CLI — for a build step or your dev loop (Capy is Rust; see its README)
+cargo install --git https://github.com/olivierdevelops/capy capy-cli
 capy version
 
-# Go library — to embed generation in the window binary (see §9)
-go get github.com/olivierdevelops/capy@latest
+# Go library — the Rust engine as WebAssembly, no CGo (see §9)
+go get github.com/olivierdevelops/capy/rust/gobind@latest
 ```
 
 Confirm it works:
@@ -502,16 +502,18 @@ codegen, `appio/` dispatches the `.window` extension.
 // infra/capy_codegen.go — infra may import third-party (no domain logic)
 package infra
 
-import "github.com/olivierdevelops/capy"
+import rustbind "github.com/olivierdevelops/capy/rust/gobind"
 
 // GenerateCapyApp runs a .window source through the embedded language
 // definition and returns the app's files (window.yaml, static/*).
+// rt is one rustbind.Runtime shared by the process (compiled once).
 func GenerateCapyApp(librarySrc, scriptSrc string) (map[string]string, error) {
-	lib, err := capy.NewLibrary(librarySrc)
+	ctx := context.Background()
+	lib, err := rt.NewLibrary(ctx, librarySrc)
 	if err != nil {
 		return nil, err
 	}
-	_, files, err := lib.RunMulti(scriptSrc)   // map[path]content
+	_, files, err := lib.RunMulti(ctx, scriptSrc)   // map[path]content
 	return files, err
 }
 ```
@@ -526,7 +528,8 @@ Need real server-side logic? Add a Go handler in the **same process** (see
 §7 and `infra/handlers.go`); the frontend reaches it via `BACKEND.call`,
 dispatched in-process. Capy never generates a separate backend.
 
-`NewLibraryFromFile` compiles the grammar once; `RunMulti` is re-entrant.
+The Runtime compiles the engine once per process, with an on-disk cache across
+processes. Each `RunMulti` runs in a fresh, isolated WebAssembly instance.
 The generated `window.yaml` flows through the existing
 `appio/config_loader.go` unchanged. The generated `app_handlers.go` is the
 *only* backend artifact, and it lives in the **same** Go module — no
@@ -558,9 +561,9 @@ Crucially, the output is **a frontend plus optional in-process Go handlers**
 - **Parser-as-sandbox.** Anything outside the grammar is a parse error
   before a file is written — the model can't emit a stray `<script>` or a
   `subprocess.run`.
-- **No host access during generation.** After `NewLibrary` the host is
-  `NoOpHost` (no env/args/file reads). Opt into `OSHost` only for trusted
-  libraries.
+- **No host access during generation.** The engine runs as WebAssembly
+  with no host imports: `env`, `arg` and `read_file` can't reach your
+  environment or files.
 
 A typical loop:
 
@@ -609,3 +612,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 |---|---|---|---|
 | 1 | 2026-05-29 | Olivier | Initial document, created as `docs/using-capy.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned MAN-2026-0004, moved to `docs/manuals/man-2026-0004-using-capy.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
+| 3 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0004: install and embedding snippets use the Rust engine's Go binding (`capy/rust/gobind`); sandbox note updated. |

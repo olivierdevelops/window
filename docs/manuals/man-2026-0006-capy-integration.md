@@ -5,8 +5,8 @@ document_type: manual
 status: active
 
 created_date: 2026-05-29
-last_updated: 2026-11-19
-document_revision: 2
+last_updated: 2026-12-07
+document_revision: 3
 
 authors:
   - Olivier
@@ -83,11 +83,12 @@ next_review_date: 2027-05-19
 
 Guide to integrating Capy (v0.20.0): defining your own syntax and generating any text, and how `window` pins and uses the Capy module.
 
-> **Version:** targets **Capy `v0.20.0`** (module
-> `github.com/olivierdevelops/capy`). `window` pins it in `go.mod`; during
-> local development a `replace` points at a checkout of the Capy repo. Capy is
-> pre-1.0 — the library `.capy` schema may change between minor versions, so
-> check [Capy's CHANGELOG](https://github.com/olivierdevelops/capy/blob/main/CHANGELOG.md)
+> **Version:** `window` embeds Capy's **Rust engine compiled to WebAssembly**
+> through the Go binding `github.com/olivierdevelops/capy/rust/gobind`
+> (**`v0.12.1`**, tag `rust/gobind/v0.12.1`), pinned in `go.mod`. The Go engine
+> (`github.com/olivierdevelops/capy`, last at `v0.20.0`) was removed upstream and is
+> no longer used. Capy is pre-1.0 — the library `.capy` schema may change between
+> minor versions, so check [Capy's CHANGELOG](https://github.com/olivierdevelops/capy/blob/main/CHANGELOG.md)
 > when bumping.
 
 [**Capy**](https://github.com/olivierdevelops/capy) is a transpiler engine with
@@ -166,76 +167,94 @@ cannot drift. Embedding Capy is worthwhile whenever you:
 
 ## 2. Embed in any Go program — the canonical flow
 
-Capy is **pure Go, no CGo**, so it drops into any module without changing your
-build matrix. The whole API is small:
+Capy's engine is Rust. Go programs run it as a WebAssembly module on
+[wazero](https://wazero.io/), so it is still **no CGo**: it drops into any module
+without changing the build matrix, and cross-compiles as before. The `.wasm` is
+embedded in the Go package, so there's nothing to install or ship.
 
-```go
-import "github.com/olivierdevelops/capy"
-
-// 1. Compile a library (your language definition). Reuse it across many runs.
-lib, err := capy.NewLibrary(librarySrc)        // from an in-memory string
-//  or: lib, err := capy.NewLibraryFromFile("app.capy")
-
-// 2a. Single-output: run a script, get the rendered text.
-out, err := lib.Run(scriptSrc)                 // string
-
-// 2b. Multi-output: get the primary string + every `file "..."` block.
-primary, files, err := lib.RunMulti(scriptSrc) // (string, map[string]string, error)
+```text
+ your Go program ──▶ rustbind.Runtime ──(wazero, pure Go)──▶ capy_core.wasm (Rust engine)
+                      compile once,                            fresh instance per call:
+                      reuse for the process                    isolated, no host access
 ```
 
-`Library` is safe to reuse across many `Run`/`RunMulti` calls (each call runs a
-fresh accumulating context); it is not safe for concurrent *mutation*, but
-`Run` itself is re-entrant on a fixed library. Other library methods:
+```go
+import rustbind "github.com/olivierdevelops/capy/rust/gobind"
+
+ctx := context.Background()
+
+// 0. One Runtime per process: compiling the engine costs ~0.5 s.
+rt, err := rustbind.NewRuntimeWithCache(ctx, cacheDir) // on-disk cache: later runs start in ms
+//  or: rt, err := rustbind.NewRuntime(ctx)               // no cache (long-lived servers, tests)
+defer rt.Close(ctx)
+
+// 1. Compile a library (your language definition). Reuse it across many runs.
+lib, err := rt.NewLibrary(ctx, librarySrc)
+
+// 2a. Single-output: run a script, get the rendered text.
+out, err := lib.Run(ctx, scriptSrc)                 // string
+
+// 2b. Multi-output: get the primary string + every `file "..."` block.
+primary, files, err := lib.RunMulti(ctx, scriptSrc) // (string, map[string]string, error)
+```
+
+Every call takes a `ctx` and runs in a fresh, isolated module instance. Other
+methods:
 
 | Method | Returns |
 |---|---|
-| `lib.Extension()` | the library's declared `extension` (e.g. `"yaml"`) — pick the right output suffix |
-| `lib.OutputFile()` | optional declared `output_file` name for single-output libraries |
-| `lib.FunctionNames()` | sorted names of every declared function |
-| `lib.Introspect()` | `[]FunctionInfo` — args, types, block kind, docs ([§6](#introspect)) |
-| `lib.CommentMarkers()` | the library's declared line-comment markers |
-| `lib.SetHost(h)` | install a `domain.Host` for `env`/`arg`/`read_file` ([§7](#hosts)) |
-| `capy.RenderLibraryDocs(lib)` | Markdown reference docs for your language |
+| `lib.Introspect(ctx)` | `[]FunctionInfo` and the comment markers — args, types, block kind, docs ([§6](#introspect)) |
+| `lib.Docs(ctx)` | Markdown reference docs for your language |
+| `rt.Version(ctx)` | the embedded engine's version |
+| errors | `*rustbind.Error` with `Msg`, `Hint`, `Line`, `Col` |
+
+The Go engine's `Extension()`, `OutputFile()`, `FunctionNames()` and `SetHost()`
+have no counterpart in the binding. `window` reads `output_file` from the library
+source itself (below).
 
 ### The integration `window` actually ships
 
-`window`'s `infra/capy_codegen.go` is the whole embedding — it obeys the VHCO
-layering (only `infra` imports the third-party package; `appio` orchestrates a
-flag; `domain`/`features`/`orchestrator` are untouched):
+`window`'s `infra/capy_codegen.go` is the whole embedding. It obeys the VHCO
+layering: only `infra` imports the third-party package, `appio` orchestrates a
+flag, and `domain`/`features`/`orchestrator` are untouched.
 
 ```go
 package infra
 
-import "github.com/olivierdevelops/capy" // pure Go, no CGo
+import rustbind "github.com/olivierdevelops/capy/rust/gobind"
 
-// GenerateCapyApp compiles a Capy library and runs a source script through it,
-// returning the generated app files (path -> contents): window.yaml, the
-// static/ frontend, and any other `file "..."` blocks the library declares.
-//
-// The default Capy host is NoOpHost, so generation cannot touch the
-// environment or filesystem — safe to run on untrusted source.
+// One Runtime for the process; the compiled engine is cached on disk under
+// <user cache dir>/webview_gui/capy-wasm, so later processes start in ms.
+func capyEngine(ctx context.Context) (*rustbind.Runtime, error) { /* sync.Once */ }
+
+var outputFileRE = regexp.MustCompile(`(?m)^\s*output_file\s+"([^"]+)"`)
+
 func GenerateCapyApp(librarySrc, scriptSrc string) (map[string]string, error) {
-	lib, err := capy.NewLibrary(librarySrc)
+	lib, err := NewCapyLibrary(librarySrc)            // capyEngine + rt.NewLibrary
 	if err != nil {
 		return nil, err
 	}
-	primary, files, err := lib.RunMulti(scriptSrc)
+	primary, files, err := lib.RunMulti(context.Background(), scriptSrc)
 	if err != nil {
 		return nil, err
 	}
 	if files == nil {
 		files = map[string]string{}
 	}
-	// If the library produced a primary output (no file blocks), fall back to
-	// its declared output_file name.
+	// The primary output goes to the library's declared output_file. The
+	// binding does not expose it, so it is read from the library source.
 	if primary != "" {
-		if out := lib.OutputFile(); out != "" {
+		if out := CapyOutputFile(librarySrc); out != "" {
 			files[out] = primary
 		}
 	}
 	return files, nil
 }
 ```
+
+| Path | Created by | Size | Safe to delete |
+|---|---|---|---|
+| `~/Library/Caches/webview_gui/capy-wasm/` (macOS), `~/.cache/webview_gui/capy-wasm/` (Linux), `%LocalAppData%\webview_gui\capy-wasm\` (Windows) | first `.window` / `.htmlx` / `.cs` run | ~8 MB | yes — rebuilt on the next run (~0.5 s) |
 
 `appio/cli.go` then writes those files to a temp dir and loads the generated
 `window.yaml` exactly like a hand-written one — see
@@ -444,22 +463,21 @@ A library is self-describing, so you never hand-maintain a parallel catalogue of
 "what verbs exist":
 
 ```go
-for _, fn := range lib.Introspect() { // []capy.FunctionInfo
+fns, markers, err := lib.Introspect(ctx) // []rustbind.FunctionInfo, comment markers
+for _, fn := range fns {
 	// fn.Name, fn.Description, fn.Block (none/closer/verbatim), fn.Priority
-	for _, a := range fn.Args {        // []capy.ArgInfo
-		// a.Literal ("button") OR a.Capture ("label") + a.Type ("string") + a.Default
+	for _, a := range fn.Args { // []rustbind.ArgInfo
+		// a.Kind, a.Value (a literal like "button"), or a.Name + a.Type + a.Default + a.Optional
 	}
 }
 
-names := lib.FunctionNames()          // []string, sorted
-markers := lib.CommentMarkers()       // []string, for a syntax highlighter
-md := capy.RenderLibraryDocs(lib)     // Markdown reference for YOUR language
+md, err := lib.Docs(ctx) // Markdown reference for YOUR language
 ```
 
 This is exactly what an editor needs for autocomplete / hover / highlighting,
 and what an agent reads to *learn your language at runtime* instead of you
 pasting a grammar into a prompt. `capy docs <lib>` writes the same Markdown
-`RenderLibraryDocs` returns.
+`lib.Docs` returns.
 
 ---
 
@@ -469,27 +487,26 @@ pasting a grammar into a prompt. `capy docs <lib>` writes the same Markdown
 
 A library's inner DSL can read the outside world during generation — `env`, CLI
 `arg`s, `read_file` — to bake a version string or feature flag into the output.
-That access is mediated by a `Host`:
+That access is mediated by a `Host`, and the default is `NoOpHost`: `env` and
+`arg` return zero values and `read_file` fails.
 
-```go
-import (
-	"github.com/olivierdevelops/capy"
-	capyinfra "github.com/olivierdevelops/capy/infra"
-)
+Through the Go binding the engine **always** runs with no host. The WebAssembly
+module gets no imports for the environment, arguments or files, and the binding
+has no way to install one:
 
-lib, _ := capy.NewLibrary(src)
-// Default after NewLibrary is domain.NoOpHost: env/arg return zero values and
-// read_file errors out — generation cannot touch anything. Safe for untrusted
-// (e.g. AI-generated) source.
-
-lib.SetHost(capyinfra.OSHost{}) // opt IN to real os.Getenv / os.Args / os.ReadFile
-//                                  — only when the library source is trusted.
+```text
+ library source ─┐
+ script source  ─┴─▶ capy_core.wasm  ──▶ output text + files map
+                      │ env      → ""        (no host imports:
+                      │ arg      → ""         nothing to escape to)
+                      └ read_file → error
 ```
 
-`window`'s `GenerateCapyApp` keeps the default `NoOpHost`, so running a
-generated app from arbitrary source can't read your environment or files. Flip
-to `OSHost` only for first-party libraries you control. See
-[`docs/host-capabilities.md`](https://github.com/olivierdevelops/capy/blob/main/docs/host-capabilities.md).
+So running generation on arbitrary, untrusted or AI-written source can't read your
+environment or files. A library that needs real host values must run on the Rust
+crate with `OsHost` (see Capy's
+[`rust/README.md`](https://github.com/olivierdevelops/capy/blob/main/rust/README.md)),
+not through `window`.
 
 ---
 
@@ -602,17 +619,19 @@ Only step 2 is the model; steps 3–4 are deterministic and sandboxed. See
 
 ## 11. Versioning & compatibility
 
-- **Pinned version:** `github.com/olivierdevelops/capy v0.20.0` in
-  [`go.mod`](../../go.mod). A local `replace` points at a Capy checkout for
-  development; remove/adjust it when consuming the tagged release.
+- **Pinned version:** `github.com/olivierdevelops/capy/rust/gobind v0.12.1` in
+  [`go.mod`](../../go.mod) (git tag `rust/gobind/v0.12.1`). Bump with
+  `go get github.com/olivierdevelops/capy/rust/gobind@<version>`, then run
+  `go test ./demos/...`. Those tests compile every demo through the new engine.
 - **Pre-1.0 caveat:** the `.capy` library schema may break between *minor*
   versions. Library directives (`function`, `arg`, `context`, `file`, helpers)
   are stable within a minor; when bumping, re-run `capy check` on your libraries
   and skim the [CHANGELOG](https://github.com/olivierdevelops/capy/blob/main/CHANGELOG.md).
 - **Migrating libraries:** [`docs/migration-guide.md`](https://github.com/olivierdevelops/capy/blob/main/docs/migration-guide.md)
   tracks breaking syntax changes between versions.
-- **No CGo:** Capy is pure Go; it co-exists with `window`'s `webview_go` (CGo)
-  and `wazero` (pure Go) deps without changing the build matrix.
+- **No CGo:** the Rust engine runs as WebAssembly on `wazero` (pure Go), which
+  `window` already uses for `mode: wasm`. Capy adds no C dependency next to
+  `webview_go`.
 
 ---
 
@@ -641,10 +660,10 @@ Capy only ever authors the files.
 
 ### One-paragraph summary
 
-Capy is a pure-Go transpiler engine with no built-in grammar: you define a small
+Capy is a transpiler engine (Rust, embedded as WebAssembly, no CGo) with no built-in grammar: you define a small
 language in a `.capy` library (`extension` + `comments` + `context` header,
 `function`/`arg`/`capture` grammar, `file "…"` output blocks with `${ … }`
-helpers), compile it with `capy.NewLibrary`, and project one source script into
+helpers), compile it with `rt.NewLibrary`, and project one source script into
 one or many output files with `lib.RunMulti`. The parser *is* the contract, so
 invalid input fails before a file is written; libraries are self-describing
 (`Introspect`, `RenderLibraryDocs`) for editors and agents; generation is
@@ -685,3 +704,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 |---|---|---|---|
 | 1 | 2026-05-29 | Olivier | Initial document, created as `docs/capy-integration.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned MAN-2026-0006, moved to `docs/manuals/man-2026-0006-capy-integration.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
+| 3 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0004: Capy now embedded as the Rust engine via `capy/rust/gobind` v0.12.1. Rewrote §2 (API, shipped integration, cache path), §6 (introspection), §7 (always sandboxed), §11 (pinned version, no CGo). |

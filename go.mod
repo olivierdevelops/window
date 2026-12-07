@@ -8,16 +8,15 @@ require (
 	github.com/fsnotify/fsnotify v1.7.0
 	github.com/google/uuid v1.6.0
 	github.com/ncruces/zenity v0.10.14
-	github.com/olivierdevelops/capy v0.20.1-0.20260913223039-ca4ce021c2dc
+	github.com/olivierdevelops/capy/rust/gobind v0.12.1
 	github.com/russross/blackfriday/v2 v2.1.0
-	github.com/tetratelabs/wazero v1.7.0
+	github.com/tetratelabs/wazero v1.9.0
 	github.com/webview/webview_go v0.0.0-20240831120633-6173450d4dd6
 	gopkg.in/yaml.v3 v3.0.1
 )
 
-// capy is pinned to ca4ce02, the last commit of github.com/olivierdevelops/capy
-// with the Go implementation (later releases are Rust-only; tag v0.20.0 still
-// declares the old module path github.com/luowensheng/capy and cannot be used).
+// Capy runs as its Rust engine compiled to WebAssembly, through the Go binding
+// github.com/olivierdevelops/capy/rust/gobind (tags rust/gobind/vX.Y.Z).
 
 require (
 	github.com/akavel/rsrc v0.10.2 // indirect

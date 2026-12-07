@@ -66,7 +66,7 @@ IDs are never reused. `GOAL-NNN` and `RM-NNN` belong to [goals](../goals/index.m
 ## Current Gate State (observed 2026-12-07)
 
 ```text
-   GATE-001 go build .              PASS   capy pinned to ca4ce02 (pseudo-version); no local replace
+   GATE-001 go build .              PASS   capy via rust/gobind v0.12.1 (PROP-2026-0004); no local replace
    GATE-006 go vet ./...            PASS
    GATE-002 go test ./...           PASS   10/10 packages (capyx tests need node on PATH)
    GATE-003 window test *.capytest  PASS   15/15 with a window built from this tree
@@ -82,6 +82,7 @@ Details and evidence: [STD-2026-0004 Validation Method](std-2026-0004-quality-ex
 |---|---|
 | 2026-11-19 | Directory created; STD-2026-0001 … 0005 drafted (revision 1) from `.codestyle` (HEAD), AGENTS.md, CLAUDE.md, the architecture page and observed code/commands |
 | 2026-12-07 | Capy pinned to its last Go commit; local `replace` removed. EXC-003 withdrawn (STD-2026-0005 rev 2). Gates re-observed (STD-2026-0004 rev 2) |
+| 2026-12-07 | Capy moved to the Rust engine's Go binding `capy/rust/gobind` v0.12.1 (PROP-2026-0004); gates still pass |
 
 ## Superseded Rules
 

@@ -6,7 +6,7 @@ status: draft
 
 created_date: 2026-11-19
 last_updated: 2026-12-07
-document_revision: 2
+document_revision: 3
 
 authors:
   - Olivier
@@ -156,15 +156,15 @@ Non-goals:
 
 ```text
    GOAL-001 ----depends on----> system webview per OS (WebKit / WebKitGTK / WebView2)
-   GOAL-002 ----depends on----> Capy module (go.mod pins github.com/olivierdevelops/capy @ ca4ce02)
+   GOAL-002 ----depends on----> Capy Rust engine via github.com/olivierdevelops/capy/rust/gobind (WebAssembly)
    GOAL-004 ----constrains----> GOAL-001 (remote-URL modes must not gain native access)
 ```
 
 - Engineering rules live in [docs/standards/](../standards/index.md); they are not repeated here.
-- `go.mod` pins Capy to `ca4ce02`, the last commit with the Go implementation, as a pseudo-version.
-  Builds are reproducible, but Capy is now Rust-only and that commit gets no more fixes. Long term,
-  GOAL-002 depends on moving to Capy's Go binding of the Rust engine (`github.com/olivierdevelops/capy/rustbind`,
-  a different API) or keeping the Go engine elsewhere.
+- Capy runs as its Rust engine compiled to WebAssembly, through the tagged Go binding
+  `github.com/olivierdevelops/capy/rust/gobind` (PROP-2026-0004). Builds are reproducible and get engine
+  fixes. The binding embeds a prebuilt `.wasm`, so new engine releases reach `window` only when Capy
+  re-tags the binding.
 - Risk: GOAL-004 changes default behaviour of url and browser modes. Apps that rely on native features
   from remote pages would break, so the change needs an explicit opt-in path.
 
@@ -191,3 +191,4 @@ records an `approval` block and sets the status to `approved` and then `active`.
 |---|---|---|---|
 | 1 | 2026-11-19 | Claude (agent, for Olivier) | Initial draft derived from README.md and the 2026-11-19 code review |
 | 2 | 2026-12-07 | Claude (agent, for Olivier) | Capy dependency note: pinned to the last Go commit instead of a local replace; risk that Capy is Rust-only now. |
+| 3 | 2026-12-07 | Claude (agent, for Olivier) | Capy dependency note: now the Rust engine through `capy/rust/gobind` (PROP-2026-0004). |
