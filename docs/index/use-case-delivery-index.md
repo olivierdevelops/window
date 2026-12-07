@@ -39,6 +39,7 @@ Canonical use cases and the downstream documents that propose, implement, verify
 | [PROP-2026-0004](../proposals/prop-2026-0004-run-capy-on-its-rust-engine.md) | proposal | pending |
 | [PROP-2026-0005](../proposals/prop-2026-0005-bind-the-local-server-port-once.md) | proposal | pending |
 | [REL-1.3.0](../releases/v1/rel-1.3.0-release-notes.md) | release | pending |
+| [REL-1.3.1](../releases/v1/rel-1.3.1-release-notes.md) | release | pending |
 | [RES-2026-0001](../research/res-2026-0001-capy-missing-features.md) | research | pending |
 | [RES-2026-0002](../research/res-2026-0002-capy-angle-bracket-html.md) | research | pending |
 | [STD-2026-0001](../standards/std-2026-0001-engineering-philosophy.md) | standard | not-applicable |
