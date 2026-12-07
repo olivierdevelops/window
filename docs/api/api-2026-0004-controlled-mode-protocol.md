@@ -6,7 +6,7 @@ status: active
 
 created_date: 2026-05-29
 last_updated: 2026-12-07
-document_revision: 3
+document_revision: 4
 
 authors:
   - Olivier
@@ -87,7 +87,26 @@ mode: controlled
 controlled_script: python3 controller.py
 ```
 
-Go starts the subprocess and sets `WINDOW_CONTROL_SOCK_PATH` to a Unix socket path. The subprocess connects and sends window-management commands.
+Go starts the subprocess and sets `WINDOW_CONTROL_SOCK_PATH` to a Unix socket path (`<tmp>/control_<pid>.sock`
+on every OS, Windows included). The subprocess connects and sends window-management commands.
+
+## Connections, lifetime and exit status
+
+```text
+ controller A ──cmd id=a1──▶ ┐
+ controller B ──cmd id=b1──▶ ├─ control socket ─┬─ reply a1 ──▶ A   (reply goes to the sender)
+                             │                  ├─ reply b1 ──▶ B
+                             │                  └─ events  ───▶ B   (newest open connection)
+ controller process exits with status N ──▶ windows close, socket file removed, app exits N
+```
+
+| Rule | Behaviour |
+|---|---|
+| Replies | Go to the connection that sent the command. Two commands with the same `id` on one connection are answered in order. |
+| Events | Go to the most recently opened connection that is still open. |
+| Line length | No limit. Large `eval` scripts are fine. |
+| Controller exits | The app exits with the controller's exit status (1 if it was killed or failed without one) and removes the socket file. A non-zero status is printed to stderr. |
+| SIGINT / SIGTERM to the app | The controller's process group is stopped (SIGTERM, then SIGKILL after 3 s); exit 130 / 143. |
 
 ## Command protocol
 
@@ -143,6 +162,21 @@ The window opens immediately and runs its event loop in a goroutine. `url` is op
 ```
 
 Closes without asking. For a window created with `window_events: true` it sends `window:closed` first.
+The native window closes on its UI thread. Its id is then removed.
+
+#### Commands on a closed window
+
+Once a window has closed, whether by `close` or by the user, every command that names it fails:
+
+```json
+{"id": "req5", "error": "window \"win1\" not found"}
+```
+
+```text
+ create_window ─▶ win1 open ──┬── close ───────────┐
+                              └── user clicks ✕ ───┴─▶ win1 removed ─▶ navigate/eval/close win1
+                                                                       └─▶ error: window "win1" not found
+```
 
 #### `close_reply`
 
@@ -153,7 +187,8 @@ Answers a `window:close_requested` event (see below). `id` is the event's `id`.
 ```
 
 Reply: `{"id": "evt3"}`, or `{"id": "evt3", "error": "unknown close request \"evt3\""}` when the
-request is unknown or already answered (for example after the 5 s timeout).
+request is unknown or already answered. A request decided without the controller (the 5 s timeout, or a
+`close` command) is forgotten, so a late `close_reply` gets this error too.
 
 ## Window events (`"window_events": true`)
 
@@ -305,3 +340,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 | 1 | 2026-05-29 | Olivier | Initial document, created as `docs/controlled-mode.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned API-2026-0004, moved to `docs/api/api-2026-0004-controlled-mode-protocol.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
 | 3 | 2026-12-07 | Claude (agent, for Olivier) | Added `close_reply`, the `window_events` create param and the "Window events" section per PROP-2026-0002 rev 1. |
+| 4 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0003: closed-window errors (API-06), late `close_reply` rejected, added "Connections, lifetime and exit status" (reply routing, no line limit, controller exit status, socket path on Windows). |

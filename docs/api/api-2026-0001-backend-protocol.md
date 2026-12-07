@@ -6,7 +6,7 @@ status: active
 
 created_date: 2026-05-29
 last_updated: 2026-12-07
-document_revision: 3
+document_revision: 4
 
 authors:
   - Olivier
@@ -87,12 +87,19 @@ When `run_backend_script` is set, `webview_gui` launches a subprocess and commun
 
 ## Connection
 
-1. Go creates a Unix socket at a temp path.
-2. The subprocess is started with `WINDOW_SOCK_PATH` set to that path.
+1. Go creates a Unix domain socket in the OS temp directory: `<tmp>/echo_<pid>.sock`.
+2. The subprocess is started with `WINDOW_SOCK_PATH` set to that path, in its own process group.
 3. The subprocess connects to the socket.
 4. Both sides exchange newline-delimited JSON messages.
 
-On Windows, a named pipe is used instead of a Unix socket (`\\.\pipe\echo_<pid>.sock`).
+On Windows the socket is also an `AF_UNIX` socket file under `%TEMP%` (Windows 10 1803 and later),
+not a named pipe. Backends connect the same way on every OS. Python 3.9 and later on Windows: use
+`socket.AF_UNIX` directly. `asyncio.open_unix_connection` is not available there.
+
+```text
+ %TEMP%\echo_4242.sock   (Windows)        /var/folders/…/T/echo_4242.sock   (macOS)
+ /tmp/echo_4242.sock     (Linux)          ── always os.TempDir() + echo_<pid>.sock
+```
 
 ## Message format
 
@@ -148,6 +155,43 @@ The backend can execute arbitrary JS in the webview by sending a message with `"
 ```json
 {"id": "server:xyz", "function": "noop", "type": "eval", "code": "document.title = 'hello'", "done": true}
 ```
+
+`type: "eval"` also works **inside a reply stream**: a reply with `"type": "eval"` runs its `code` in the
+page and is not passed to the call's `onReply` callback. Send `"done": false` on it unless it is the
+last message for that request, because a `done: true` eval reply ends the call.
+
+```text
+ request 42 ──▶ backend
+            ◀── {"id":"42","type":"eval","code":"showSpinner()","done":false}   runs JS, no callback
+            ◀── {"id":"42","data":{"rows":[…]},"done":false}                    onReply({data})
+            ◀── {"id":"42","type":"eval","code":"hideSpinner()","done":true}    runs JS, call resolves
+```
+
+## Delivery guarantees
+
+| Guarantee | Behaviour |
+|---|---|
+| Order | Replies to one request reach `onReply` in the order the backend sent them. |
+| No drops | A slow page never makes Go drop a reply: each request has its own unbounded queue. |
+| No races | The page picks the reply event id and listens on it **before** the call is sent. |
+| Backend exits or disconnects | Every pending call gets one final reply `{"data": {"error": "backend disconnected"}, "done": true}`. `onReply` sees `err = "backend disconnected"`. |
+| Binding fails | `BACKEND.call` rejects its promise and calls `onReply(null, err)`. |
+
+## Shutdown
+
+When the window closes, or the app gets SIGINT/SIGTERM, Go stops the backend and **its whole process
+tree**, so dev servers started by `sh -c` do not outlive the app:
+
+```text
+ window closed / SIGINT / SIGTERM
+   └─▶ close connection + listener
+       └─▶ SIGTERM to the backend's process group   (Windows: taskkill /T /F)
+           └─▶ wait up to 3 s ── still running? ──▶ SIGKILL the group
+               └─▶ remove the socket file
+ exit status: 0 normally · 130 after SIGINT · 143 after SIGTERM
+```
+
+Backends that need to save state should handle SIGTERM and exit within 3 s.
 
 ## Window lifecycle events (`window_events: true`)
 
@@ -392,3 +436,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 | 1 | 2026-05-29 | Olivier | Initial document, created as `docs/backend-protocol.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned API-2026-0001, moved to `docs/api/api-2026-0001-backend-protocol.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
 | 3 | 2026-12-07 | Claude (agent, for Olivier) | Added "Window lifecycle events" (notifications, close request, `type:"close"`, page-only guard, `WINDOW.close()`) per PROP-2026-0002 rev 1. |
+| 4 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0003: Windows socket is an AF_UNIX file under `%TEMP%`, not a named pipe (API-03); `type:"eval"` inside reply streams (API-02); added "Delivery guarantees" and "Shutdown". |

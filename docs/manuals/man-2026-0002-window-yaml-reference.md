@@ -6,7 +6,7 @@ status: active
 
 created_date: 2026-05-29
 last_updated: 2026-12-07
-document_revision: 3
+document_revision: 4
 
 authors:
   - Olivier
@@ -108,6 +108,8 @@ debug_mode: false         # Enable webview DevTools inspector (default: false)
 size:
   width: 1024             # Pixels (default: 800)
   height: 768             # Pixels (default: 800)
+# Each side defaults on its own: size: {width: 1024} opens 1024 x 800.
+# A zero or negative value also means 800.
 
 # ── Static content ────────────────────────────────────────────────────────────
 
@@ -158,7 +160,9 @@ proxy_command: "npm run dev"               # optional: start target server
 
 inject_html: ./overlay.html
 # HTML injected into an existing page via a closed shadow DOM.
-# Pairs with url: or proxy_target:.
+# Requires url: (or proxy_target:, env vars expanded); the window navigates
+# there. The overlay is re-injected after every navigation, once the DOM is
+# ready. run_backend_script, native_features and window_events work here too.
 
 # ── Controlled mode ───────────────────────────────────────────────────────────
 
@@ -217,7 +221,7 @@ mac_app:
 mode unset/""  →  start local HTTP server, open window at http://127.0.0.1:<port>
 mode: url      →  open window directly at cfg.url (no local server)
 mode: proxy    →  reverse-proxy cfg.proxy_target, optionally start proxy_command first
-mode: browser  →  open window at cfg.url, inject cfg.inject_html as shadow DOM overlay
+mode: browser  →  open window at cfg.url (else proxy_target), inject cfg.inject_html as shadow DOM overlay
 mode: controlled → start cfg.controlled_script, accept window commands on control socket
 mode: wasm     →  load cfg.wasm_backend via wazero, start local server, open window
 ```
@@ -228,6 +232,10 @@ mode: wasm     →  load cfg.wasm_backend via wazero, start local server, open w
 - `html:` and `entry_path:` are mutually exclusive for the root path. `html:` takes precedence.
 - `static_dirs` entries that don't end in `/` get a trailing slash appended automatically.
 - `proxy_target` supports `${ENV_VAR}` substitution. If `port` is `0` or missing, a free port is chosen and exported as `$PORT`.
+- Every mode wires the same window features: `run_backend_script`, `native_features`, `js_inject` and
+  `window_events` apply in server, url, proxy (with or without `proxy_command`), browser and wasm modes.
+- Subprocesses (`run_backend_script`, `proxy_command`, `controlled_script`) are stopped with their whole
+  process tree when the app exits. See [MAN-2026-0003](man-2026-0003-cli-reference.md) "Exit behaviour".
 
 ---
 
@@ -265,3 +273,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 | 1 | 2026-05-29 | Olivier | Initial document, created as `docs/configuration.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned MAN-2026-0002, moved to `docs/manuals/man-2026-0002-window-yaml-reference.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
 | 3 | 2026-12-07 | Claude (agent, for Olivier) | Added `window_events` (PROP-2026-0002 rev 1). |
+| 4 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0003: per-side size defaults (F19), browser mode navigates and re-injects (F14), all modes wire window features (F14, F15), subprocess tree shutdown (F13). |

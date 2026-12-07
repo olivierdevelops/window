@@ -5,8 +5,8 @@ document_type: manual
 status: active
 
 created_date: 2026-05-31
-last_updated: 2026-11-19
-document_revision: 2
+last_updated: 2026-12-07
+document_revision: 3
 
 authors:
   - Olivier
@@ -212,6 +212,39 @@ value re-renders that one bar and nothing else.
 | `{ style:prop = expr }` | reactive inline style |
 
 Inside a `{#for x in xs}` the loop var `x` and the index `$i` are in scope.
+`$i` stays correct when rows are inserted, removed or reordered. Lists of
+repeated primitive values (`["a", "a", "b"]`) render one row per item.
+
+### Names, scope and literal braces
+
+| You write | Means | Note |
+|---|---|---|
+| `<input on:input={ setName($e.target.value) }>` | `$e` is the DOM event | `$e` is a local, never `H.$e` |
+| `on setFilter(filter)` … `title = filter` | the parameter `filter` | parameters and `let`/`const`/`for` locals shadow state of the same name |
+| ``{{ `${n} items` }}`` | `${H.n}` | state inside `${…}` in template literals is rewritten |
+| `{{ Math.max(a, b) }}`, `JSON`, `typeof x` | unchanged | keywords and standard globals are never prefixed |
+| `<p>a { b</p>` | the text `a { b` | a lone `{` that opens no binding is plain text |
+| `<select model={country}>` + `<option>`s | `model` wired after the options | the initial value selects the right option |
+
+```text
+ handler c
+   state filter = "all"
+   on setFilter(filter)     ──▶  this.title = filter          (param wins over state)
+     title = filter
+   end
+   on loc()
+     let filter = 2         ──▶  let filter = 2; this.n = filter   (local wins)
+     n = filter
+   end
+```
+
+Styles are scoped per component through `@media` and `@supports` blocks.
+`@keyframes` and `@font-face` bodies are left as written. A `</script>` inside a
+string in emitted code is escaped, so it cannot end the page's script early.
+
+Several state changes made inside `CAPYX.batch(() => { … })` re-render once.
+Array mutators (`push`, `pop`, `shift`, `splice`, …) on bound lists are batched
+for you.
 
 ### Top-level constructs
 
@@ -374,3 +407,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 |---|---|---|---|
 | 1 | 2026-05-31 | Olivier | Initial document, created as `docs/capyx-reactive-vhco.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned MAN-2026-0007, moved to `docs/manuals/man-2026-0007-capyx-reactive-apps.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
+| 3 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0003: added "Names, scope and literal braces" (`$e` local, params/locals shadow state, `${…}` rewriting, keywords and globals untouched, lone `{` is text, `<select>` model order); `$i` and duplicate primitives (F32); scoped CSS through `@media` (F40); `</script>` escaping (F47); `CAPYX.batch` and batched array mutators (F31). |

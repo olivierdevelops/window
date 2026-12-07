@@ -5,8 +5,8 @@ document_type: manual
 status: active
 
 created_date: 2026-05-30
-last_updated: 2026-11-19
-document_revision: 2
+last_updated: 2026-12-07
+document_revision: 3
 
 authors:
   - Olivier
@@ -355,6 +355,17 @@ Add `void`; use the tag self-closed:
 - **One named prop per declared name.** A custom tag exposes exactly the props
   you list — they're validated like any other attribute. (The built-in generic
   `<tag>` rule still accepts arbitrary attributes when you need them.)
+- **Any prop name works**, including `body`, the name the slot uses internally:
+  the compiler renames a colliding prop for you.
+- **Component names are identifiers**: a letter, then letters, digits or `_`.
+  A hyphenated name is rejected at definition time with a suggestion:
+
+  ```text
+  <component name="user-card"> ─▶ error: component names must be identifiers
+                                   (a letter, then letters, digits or _; no '-'), e.g. "user_card"
+  ```
+- **Escapes in quoted text.** `"say \"hi\""` renders `say "hi"` and `\\` renders one
+  backslash. The result is HTML-escaped like all other text.
 
 See [`demos/htmlx/components.htmlx`](../../demos/htmlx/components.htmlx) for a
 full component kit (`<card>`, `<stat>`, `<badge>`, `<avatar/>`) that builds a
@@ -437,6 +448,13 @@ The first `{#case}` whose value equals the `{#match}` expression wins;
   interpolates it as `{{ role }}` — exactly the `.capyx` convention.
 - **Composes with everything.** Nest control flow inside components, inside each
   other, or wrap component usage in a `{#for}`.
+- **Stray directives are errors.** A closer or branch with no opener is reported
+  with its line instead of being printed as text:
+
+  ```text
+  line 12: stray {/if} has no matching {#if}
+  line 30: stray {#else} is only allowed inside {#if} … {/if}
+  ```
 
 See [`demos/htmlx/control.htmlx`](../../demos/htmlx/control.htmlx) for a page that
 builds a nav with `{#for}`, gates a banner with `{#if}`, and renders one card
@@ -534,3 +552,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 |---|---|---|---|
 | 1 | 2026-05-30 | Olivier | Initial document, created as `docs/authoring-formats.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned MAN-2026-0001, moved to `docs/manuals/man-2026-0001-authoring-formats.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
+| 3 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0003: `.htmlx` component names must be identifiers (F45), any prop name works (F45), `\"` / `\\` escapes decoded (F48), stray control-flow directives are errors (F49). |

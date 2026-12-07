@@ -5,8 +5,8 @@ document_type: use-case
 status: draft
 
 created_date: 2026-11-19
-last_updated: 2026-11-19
-document_revision: 1
+last_updated: 2026-12-07
+document_revision: 2
 
 authors:
   - Olivier
@@ -143,7 +143,7 @@ Alignment is **pending** (see front matter). Candidate mapping for review only:
 | Field / Resource | Type / Constraints | Required / Default | Description | Exact CMD / API / IO Definition and Revision |
 |---|---|---|---|---|
 | `run_backend_script` | shell command string | optional | Run with `sh -c <script>` (Unix) or `cmd.exe /C <script>` (Windows), cwd = config dir. | MAN-2026-0002; `infra/proc.go` |
-| `WINDOW_SOCK_PATH` (IO) | env var set for the backend | set by `window` | `<os.TempDir()>/echo_<pid>.sock`; on Windows the code computes `\\.\pipe\echo_<pid>.sock`. | API-2026-0001 rev 2; `infra/socket_server.go` |
+| `WINDOW_SOCK_PATH` (IO) | env var set for the backend | set by `window` | `<os.TempDir()>/echo_<pid>.sock` on every OS (an `AF_UNIX` file under `%TEMP%` on Windows). | API-2026-0001 rev 4; `infra/socket_server.go` |
 | Socket messages (IO) | one JSON object per line: `id`, `function`, `data`, `done`, `type`, `code` | — | Request: `{"id":<uuid>,"function":n,"data":p,"done":true}`. Reply: same `id`; final reply `done:true`. Push: `id` starting with `server:`. | API-2026-0001; `domain/message.go` |
 | `BACKEND.call(name, params, onReply)` | JS; `onReply({data, err})` per chunk | — | Injected by `assets/backend.js` on every page. Returns a Promise resolved on the final chunk. | API-2026-0001 |
 | `BACKEND.onEvent(eventId, cb)` | JS | — | Listens for a `window` CustomEvent; `cb(detail)`. | API-2026-0001 |
@@ -172,7 +172,7 @@ Alignment is **pending** (see front matter). Candidate mapping for review only:
 | 3 | author / CLI | `window window.yaml` | Server and window start (USECASE-2026-0001 / SC-01). `initWindow` creates the socket, starts `sh -c "python3 main.py"` with `WINDOW_SOCK_PATH`, waits ≤10 s for it to connect. | Backend stdout/stderr are forwarded prefixed `[backend] [Stdout]:` / `[backend] [Stderr]:`. |
 | 4 | page / JS | `BACKEND.call("add", {value: 5}, ({data, err}) => …)` | `window` writes `{"id":"<uuid>","data":{"value":5},"function":"add","done":true}` + `\n`; returns `{eventId:"backend:result:<uuid>"}` to the page. | Page listens for that event. |
 | 5 | backend | Handler replies | Line `{"id":"<uuid>","function":"add","data":{"value":6},"done":true}` read; dispatched as CustomEvent `backend:result:<uuid>` with the whole message as `detail`. | `cb({data:{value:6}})`; Promise resolves. |
-| 6 | author / UI | Close window | Process exits. | Backend process killed on `Close`; socket file left in temp dir (see Open Questions). |
+| 6 | author / UI | Close window | Process exits. | Backend process group stopped (SIGTERM, SIGKILL after 3 s); socket file removed (PROP-2026-0003 F09, F13). |
 
 ```text
  [config has run_backend_script]
@@ -219,9 +219,9 @@ BACKEND.onEvent("timer", ({ current_time }) => { clock.textContent = current_tim
 
 The backend writes several lines with the same `id`; every line calls `cb({data})`. The Promise resolves
 on the line with `"done": true`, after which further lines for that `id` are logged as
-`request ID not found` and dropped. Note: the socket layer forwards a chunk into a 1-slot channel and
-**drops** it (`channel blocked for ID`) if the previous chunk has not been consumed yet; very fast streams
-can lose chunks (see Open Questions).
+`request ID not found` and dropped. Each request has its own unbounded, ordered queue, so fast streams
+lose no chunks (PROP-2026-0003 F02). If the backend disconnects, every pending call gets a final
+`{"error": "backend disconnected"}` reply.
 
 ### SC-03 — Server push
 
@@ -278,8 +278,8 @@ never settles. Recovery: listen for `server:error` in the page, or add the handl
 
 | Output / Effect | Detail |
 |---|---|
-| Processes | One backend child process per window (SC-01..SC-03), killed on bridge `Close`. |
-| Files | Socket file `<tmp>/echo_<pid>.sock` (removed and recreated at start). |
+| Processes | One backend child process per window (SC-01..SC-03), in its own process group, stopped with its whole tree on bridge `Close`. |
+| Files | Socket file `<tmp>/echo_<pid>.sock` (removed and recreated at start, removed on `Close`). |
 | Page globals | `BACKEND`, `__CALL_BACKEND`, `logFromJS` on every page the window loads. |
 | Events | `backend:result:<uuid>` per call; `<function>` per server push. |
 | Logs | Backend stdout/stderr forwarded to `window`'s stdout/stderr with a tag; Go log lines only with `DEBUG=1`. |
@@ -315,11 +315,10 @@ never settles. Recovery: listen for `server:error` in the page, or add the handl
 
 ## Open Questions
 
-1. Windows: the code calls `net.Listen("unix", "\\.\pipe\echo_<pid>.sock")`. Go's `unix` network does not
-   create named pipes, so it is unverified whether SC-01 works on Windows at all.
-2. Is the 1-slot channel that drops chunks under back-pressure (SC-02) intended?
+1. ~~Windows named pipe~~ — resolved by PROP-2026-0003 F03: an `AF_UNIX` file under `%TEMP%`. Cross-built; not yet run on Windows.
+2. ~~1-slot channel drops chunks~~ — resolved by PROP-2026-0003 F02: unbounded ordered queue per request.
 3. Should a per-call timeout or an error reply for unknown functions (SC-07) be part of the contract?
-4. Should the socket file be removed on exit?
+4. ~~Remove the socket file on exit~~ — resolved by PROP-2026-0003 F09: yes.
 
 ## Related Use Cases and Reading Order
 
@@ -343,3 +342,4 @@ never settles. Recovery: listen for `server:error` in the page, or add the handl
 | Revision | Date | Author | Change |
 |---|---|---|---|
 | 1 | 2026-11-19 | Claude (agent, for Olivier) | Initial draft, grounded in `infra/socket_server.go`, `make_init_window.go`, `assets/backend.js`, `infra/wasm/runtime.go` and the `demos/counter` Python client. |
+| 2 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0003: socket path on Windows, per-request queue (no dropped chunks), disconnect reply, process-tree shutdown and socket removal; open questions 1, 2 and 4 resolved. |

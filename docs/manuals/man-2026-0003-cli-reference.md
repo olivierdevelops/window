@@ -5,8 +5,8 @@ document_type: manual
 status: active
 
 created_date: 2026-05-29
-last_updated: 2026-11-19
-document_revision: 2
+last_updated: 2026-12-07
+document_revision: 3
 
 authors:
   - Olivier
@@ -190,11 +190,37 @@ mac_app:
 | `WINDOW_SOCK_PATH` | Set by Go; read by backend subprocesses |
 | `WINDOW_CONTROL_SOCK_PATH` | Set by Go; read by controlled-mode subprocesses |
 
+## Errors
+
+Fatal errors are **always** printed to stderr as `window: <message>`, and the process exits with
+status 1. Examples are a missing `window.yaml`, a port already in use, a bad `static_dirs` entry, or a
+compile error in a `.capyx` / `.htmlx` file. `DEBUG=1` only adds the informational logs. It is not
+needed to see why the app stopped.
+
+```text
+ $ window ./missing.yaml
+ window: open ./missing.yaml: no such file or directory      ◀── stderr, exit 1
+```
+
 ## Exit behaviour
 
-- The process exits when the webview window is closed by the user.
-- In controlled mode, the process exits when the controlled subprocess exits.
-- In proxy mode with a `proxy_command`, the process exits when the proxy command exits.
+| Event | What is stopped | Exit status |
+|---|---|---|
+| The user closes the window | backend + `proxy_command` process groups | 0 |
+| SIGINT (Ctrl-C) | same | 130 |
+| SIGTERM | same | 143 |
+| Fatal error | same | 1 |
+| Controlled mode: the controller exits | all windows | the controller's status (1 if killed) |
+| Proxy mode: `proxy_command` exits | the window | 0 |
+
+```text
+ exit path ─▶ cleanup (runs once) ─▶ SIGTERM each child's process group
+                                     └─ 3 s grace ─▶ SIGKILL group   (Windows: taskkill /T /F)
+                                     └─ remove socket files
+```
+
+Children run in their own process group, so grandchildren such as a dev server started by
+`sh -c "npm run dev"` are stopped too.
 
 ---
 
@@ -231,3 +257,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 |---|---|---|---|
 | 1 | 2026-05-29 | Olivier | Initial document, created as `docs/cli.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned MAN-2026-0003, moved to `docs/manuals/man-2026-0003-cli-reference.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
+| 3 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0003: added "Errors" (fatal errors always on stderr, API-05); "Exit behaviour" now covers signals, exit statuses and process-tree shutdown. |

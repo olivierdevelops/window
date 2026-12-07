@@ -5,8 +5,8 @@ document_type: manual
 status: active
 
 created_date: 2026-05-31
-last_updated: 2026-11-19
-document_revision: 2
+last_updated: 2026-12-07
+document_revision: 3
 
 authors:
   - Olivier
@@ -157,9 +157,9 @@ scenario "reset returns to zero from any state"
 | `mock <Cap>.<method> returns <json>` | canned return for a capability method |
 | `mock <Cap>.<method> returns seq [a, b, …]` | a different value per call (sequence) |
 | `click "<text>"` / `click .selector` | click the matching element (text prefers buttons/links) |
-| `input "<text>" <json>` / `input .sel <json>` | set an input's value and fire `input` |
+| `input "<text>" <json>` / `input .sel <json>` | set an input's value and fire `input`, then `change` (so `<select>` models update too) |
 | `fire <event> <target>` | dispatch any DOM event |
-| `call <method> [jsonArgsArray]` | invoke a handler event method directly |
+| `call <method> [jsonArgsArray]` | invoke a handler event method directly; a returned promise is awaited before the next step |
 | `expect text "<substr>"` | rendered text contains the substring |
 | `expect no text "<substr>"` | rendered text does **not** contain it |
 | `expect state <field> <json>` | handler state field equals (deep) |
@@ -169,6 +169,19 @@ scenario "reset returns to zero from any state"
 
 Values are JSON (`5`, `"hi"`, `true`, `[]`, `{"id":1}`); a bare unquoted word is
 taken as a string.
+
+Every `expect` needs its argument. A step that is missing one is a parse error,
+not a silent pass:
+
+```text
+ expect text            ─▶ error: expect text needs the text to look for, e.g. `expect text "Saved"`
+ expect state           ─▶ error: expect state needs a field and value, e.g. `expect state count 3`
+```
+
+The headless DOM matches a browser where tests can see it. Events bubble,
+`preventDefault()` is honoured, `querySelectorAll` never returns the element
+itself, and `classList` changes show up in `class`. A suite whose steps return
+promises finishes before its result is printed.
 
 > **Tip — mock before mount.** A handler's `mount()` lifecycle often calls a
 > capability (e.g. `items = store.seed()`). Put the `mock` step *before*
@@ -314,3 +327,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 |---|---|---|---|
 | 1 | 2026-05-31 | Olivier | Initial document, created as `docs/capyx-testing.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned MAN-2026-0008, moved to `docs/manuals/man-2026-0008-capyx-testing.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
+| 3 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0003: `input` fires `change` too and `call` awaits promises (F37); `expect` steps need their argument (F46); headless DOM semantics (F38); async suites awaited. |
