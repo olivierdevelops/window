@@ -71,7 +71,7 @@ func TestHandleMessages_DropsEventReplies(t *testing.T) {
 // vhco:test window_events.controller_events -- SendEvent writes an {"event","id","window_id","data"} line to the controller (T-08)
 func TestControlSocket_SendEvent(t *testing.T) {
 	client, server := inProcessSocketPair(t)
-	cs := &ControlSocket{conn: server}
+	cs := &ControlSocket{latest: server}
 
 	err := cs.SendEvent(ControlEvent{Event: "window:resize", ID: "evt1", WindowID: "win1",
 		Data: map[string]any{"width": 800, "height": 600}})

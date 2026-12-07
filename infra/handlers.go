@@ -69,7 +69,12 @@ func BuiltinHandlers() *HandlerRegistry {
 
 	r.Register("random", func(req map[string]any) (map[string]any, error) {
 		max := toFloat(req["max"], 100)
-		return map[string]any{"value": rand.Float64() * max, "int": rand.Intn(int(max) + 1)}, nil
+		// rand panics for a non-positive bound and int(max) overflows for huge
+		// values, so reject anything outside (0, 2^31-1]. NaN fails both tests.
+		if !(max > 0 && max <= math.MaxInt32) {
+			return nil, fmt.Errorf("random: max must be > 0 and <= %d, got %v", math.MaxInt32, req["max"])
+		}
+		return map[string]any{"value": rand.Float64() * max, "int": rand.Int63n(int64(max) + 1)}, nil
 	})
 
 	r.Register("math", func(req map[string]any) (map[string]any, error) {
@@ -143,7 +148,7 @@ func BuiltinHandlers() *HandlerRegistry {
 		if !strings.HasPrefix(url, "http") {
 			return nil, fmt.Errorf("invalid url")
 		}
-		resp, err := http.Get(url)
+		resp, err := httpGetClient.Get(url)
 		if err != nil {
 			return nil, err
 		}
@@ -154,6 +159,12 @@ func BuiltinHandlers() *HandlerRegistry {
 
 	return r
 }
+
+// httpGetTimeout bounds the whole "http.get" request (connect, headers, body),
+// so a slow server cannot block the caller indefinitely.
+const httpGetTimeout = 15 * time.Second
+
+var httpGetClient = &http.Client{Timeout: httpGetTimeout}
 
 func toFloat(v any, def float64) float64 {
 	switch n := v.(type) {

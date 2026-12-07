@@ -1,10 +1,14 @@
 package native
 
-import "github.com/ncruces/zenity"
+import (
+	"strings"
+
+	"github.com/ncruces/zenity"
+)
 
 type FileDialogOpts struct {
 	Title   string
-	Filters []string
+	Filters []string // glob patterns such as "*.txt"; empty means all files
 	Multi   bool
 }
 
@@ -14,8 +18,33 @@ type MessageDialogOpts struct {
 	Kind    string // "info" | "warn" | "error"
 }
 
-func OpenFile(opts FileDialogOpts) ([]string, error) {
+// fileFilters turns the Filters patterns into one zenity filter that accepts
+// any of them (so ["*.txt", "*.md"] shows both kinds at once). Blank patterns
+// are skipped; it returns nil when no pattern is left.
+func fileFilters(patterns []string) zenity.FileFilters {
+	var kept []string
+	for _, p := range patterns {
+		if p = strings.TrimSpace(p); p != "" {
+			kept = append(kept, p)
+		}
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	return zenity.FileFilters{{Patterns: kept, CaseFold: true}}
+}
+
+// fileDialogOptions builds the zenity options shared by the file dialogs.
+func fileDialogOptions(opts FileDialogOpts) []zenity.Option {
 	zopts := []zenity.Option{zenity.Title(opts.Title)}
+	if f := fileFilters(opts.Filters); f != nil {
+		zopts = append(zopts, f)
+	}
+	return zopts
+}
+
+func OpenFile(opts FileDialogOpts) ([]string, error) {
+	zopts := fileDialogOptions(opts)
 	if opts.Multi {
 		return zenity.SelectFileMultiple(zopts...)
 	}
@@ -27,7 +56,7 @@ func OpenFile(opts FileDialogOpts) ([]string, error) {
 }
 
 func SaveFile(opts FileDialogOpts) (string, error) {
-	return zenity.SelectFileSave(zenity.Title(opts.Title))
+	return zenity.SelectFileSave(fileDialogOptions(opts)...)
 }
 
 func ShowMessage(opts MessageDialogOpts) error {

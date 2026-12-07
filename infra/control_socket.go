@@ -2,13 +2,16 @@ package infra
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
+	"sync"
 )
 
 // ControlCmd is a window-management command from the backend subprocess.
@@ -40,19 +43,23 @@ type ControlReply struct {
 }
 
 // ControlSocket accepts commands from a backend subprocess over a Unix socket.
+//
+// Several controllers may connect. A reply goes to the connection its command
+// came from (matched by command ID, first in first out); events go to the most
+// recent connection that is still open.
 type ControlSocket struct {
-	ln   net.Listener
-	conn net.Conn
+	ln net.Listener
+
+	mu      sync.Mutex
+	latest  net.Conn              // most recent open connection; events go here
+	origins map[string][]net.Conn // command ID -> connections awaiting a reply
+	writeMu sync.Mutex            // serialises writes so lines never interleave
 }
 
+// controlSocketAddr is the default control socket path: a socket file in the
+// temp directory on every OS (Go supports AF_UNIX on Windows 10 and later).
 func controlSocketAddr() string {
-	filename := fmt.Sprintf("control_%d.sock", os.Getpid())
-	switch runtime.GOOS {
-	case "windows":
-		return `\\.\pipe\` + filename
-	default:
-		return filepath.Join(os.TempDir(), filename)
-	}
+	return filepath.Join(os.TempDir(), fmt.Sprintf("control_%d.sock", os.Getpid()))
 }
 
 // StartControlSocket binds a Unix socket and returns a channel of incoming commands.
@@ -70,7 +77,7 @@ func StartControlSocket(sockPath string) (*ControlSocket, <-chan ControlCmd, err
 	}
 
 	log.Println("Control socket:", sockPath)
-	cs := &ControlSocket{ln: ln}
+	cs := &ControlSocket{ln: ln, origins: map[string][]net.Conn{}}
 	ch := make(chan ControlCmd, 16)
 
 	go func() {
@@ -80,7 +87,9 @@ func StartControlSocket(sockPath string) (*ControlSocket, <-chan ControlCmd, err
 				close(ch)
 				return
 			}
-			cs.conn = conn
+			cs.mu.Lock()
+			cs.latest = conn
+			cs.mu.Unlock()
 			go cs.readLoop(conn, ch)
 		}
 	}()
@@ -88,40 +97,106 @@ func StartControlSocket(sockPath string) (*ControlSocket, <-chan ControlCmd, err
 	return cs, ch, nil
 }
 
+// readLoop reads newline-delimited JSON commands from one connection. Lines
+// have no fixed size limit.
 func (cs *ControlSocket) readLoop(conn net.Conn, ch chan<- ControlCmd) {
-	scanner := bufio.NewScanner(conn)
-	for scanner.Scan() {
-		var cmd ControlCmd
-		if err := json.Unmarshal(scanner.Bytes(), &cmd); err != nil {
-			log.Printf("control socket: bad JSON: %v", err)
-			continue
+	defer cs.forget(conn)
+	reader := bufio.NewReader(conn)
+	for {
+		line, err := reader.ReadBytes('\n')
+		if len(bytes.TrimSpace(line)) > 0 {
+			var cmd ControlCmd
+			if jerr := json.Unmarshal(line, &cmd); jerr != nil {
+				log.Printf("control socket: bad JSON: %v", jerr)
+			} else {
+				cs.mu.Lock()
+				cs.origins[cmd.ID] = append(cs.origins[cmd.ID], conn)
+				cs.mu.Unlock()
+				ch <- cmd
+			}
 		}
-		ch <- cmd
+		if err != nil {
+			if !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) {
+				log.Printf("control socket: read error: %v", err)
+			}
+			return
+		}
 	}
 }
 
-// Reply sends a ControlReply back to the connected backend.
-func (cs *ControlSocket) Reply(r ControlReply) {
-	if cs.conn == nil {
-		return
+// forget closes conn and drops it from the routing state.
+func (cs *ControlSocket) forget(conn net.Conn) {
+	conn.Close()
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if cs.latest == conn {
+		cs.latest = nil
 	}
-	b, _ := json.Marshal(r)
-	b = append(b, '\n')
-	cs.conn.Write(b)
+	for id, conns := range cs.origins {
+		kept := conns[:0]
+		for _, c := range conns {
+			if c != conn {
+				kept = append(kept, c)
+			}
+		}
+		if len(kept) == 0 {
+			delete(cs.origins, id)
+		} else {
+			cs.origins[id] = kept
+		}
+	}
 }
 
-// SendEvent sends a lifecycle event line to the connected controller.
-// It returns an error when no controller is connected.
-func (cs *ControlSocket) SendEvent(ev ControlEvent) error {
-	if cs.conn == nil {
-		return fmt.Errorf("no controller connected")
+// replyConn returns the connection the command with this ID came from,
+// falling back to the most recent connection.
+func (cs *ControlSocket) replyConn(id string) net.Conn {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if conns := cs.origins[id]; len(conns) > 0 {
+		conn := conns[0]
+		if len(conns) == 1 {
+			delete(cs.origins, id)
+		} else {
+			cs.origins[id] = conns[1:]
+		}
+		return conn
 	}
-	b, err := json.Marshal(ev)
+	return cs.latest
+}
+
+func (cs *ControlSocket) writeLine(conn net.Conn, v any) error {
+	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	_, err = cs.conn.Write(append(b, '\n'))
+	cs.writeMu.Lock()
+	defer cs.writeMu.Unlock()
+	_, err = conn.Write(append(b, '\n'))
 	return err
+}
+
+// Reply sends a ControlReply to the controller that sent the command with
+// the same ID.
+func (cs *ControlSocket) Reply(r ControlReply) {
+	conn := cs.replyConn(r.ID)
+	if conn == nil {
+		return
+	}
+	if err := cs.writeLine(conn, r); err != nil {
+		log.Printf("control socket: reply %q: %v", r.ID, err)
+	}
+}
+
+// SendEvent sends a lifecycle event line to the most recently connected
+// controller. It returns an error when no controller is connected.
+func (cs *ControlSocket) SendEvent(ev ControlEvent) error {
+	cs.mu.Lock()
+	conn := cs.latest
+	cs.mu.Unlock()
+	if conn == nil {
+		return fmt.Errorf("no controller connected")
+	}
+	return cs.writeLine(conn, ev)
 }
 
 // Close shuts down the control socket.
