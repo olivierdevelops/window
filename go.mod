@@ -7,16 +7,17 @@ go 1.24.1 //.12
 require (
 	github.com/fsnotify/fsnotify v1.7.0
 	github.com/google/uuid v1.6.0
-	github.com/olivierdevelops/capy v0.20.0
 	github.com/ncruces/zenity v0.10.14
+	github.com/olivierdevelops/capy v0.20.1-0.20260913223039-ca4ce021c2dc
 	github.com/russross/blackfriday/v2 v2.1.0
 	github.com/tetratelabs/wazero v1.7.0
 	github.com/webview/webview_go v0.0.0-20240831120633-6173450d4dd6
 	gopkg.in/yaml.v3 v3.0.1
 )
 
-// Use the local checkout for the latest Capy (ahead of the tagged release).
-replace github.com/olivierdevelops/capy => /Users/oliverlaleau/Documents/projects/capylang-claude
+// capy is pinned to ca4ce02, the last commit of github.com/olivierdevelops/capy
+// with the Go implementation (later releases are Rust-only; tag v0.20.0 still
+// declares the old module path github.com/luowensheng/capy and cannot be used).
 
 require (
 	github.com/akavel/rsrc v0.10.2 // indirect

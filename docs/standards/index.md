@@ -63,15 +63,15 @@ None. A standard becomes active only after Olivier records approval of its exact
 IDs are never reused. `GOAL-NNN` and `RM-NNN` belong to [goals](../goals/index.md) and
 [roadmaps](../roadmaps/index.md), not to this directory.
 
-## Current Gate State (observed 2026-11-19)
+## Current Gate State (observed 2026-12-07)
 
 ```text
-   GATE-001 go build .              FAIL   go.mod replace → ../capylang-claude (no go.mod)
-   GATE-006 go vet ./...            FAIL   same cause
-   GATE-002 go test ./...           FAIL   7 packages [setup failed]; infra/native ok
-   GATE-003 window test *.capytest  FAIL   0/15 — installed window exits 1, no output
-   GATE-004 vhco validate .         FAIL   4 layout violations (EXC-001 requested)
-   GATE-005 vhco docs check .       FAIL   docs/ migration to REF-2026-0001 in progress
+   GATE-001 go build .              PASS   capy pinned to ca4ce02 (pseudo-version); no local replace
+   GATE-006 go vet ./...            PASS
+   GATE-002 go test ./...           PASS   10/10 packages (capyx tests need node on PATH)
+   GATE-003 window test *.capytest  PASS   15/15 with a window built from this tree
+   GATE-004 vhco validate .         FAIL   3 layout violations (EXC-001 requested)
+   GATE-005 vhco docs check .       PASS for changed docs; 22 errors in unchanged docs
 ```
 
 Details and evidence: [STD-2026-0004 Validation Method](std-2026-0004-quality-expectations.md#validation-method).
@@ -81,6 +81,7 @@ Details and evidence: [STD-2026-0004 Validation Method](std-2026-0004-quality-ex
 | Date | Change |
 |---|---|
 | 2026-11-19 | Directory created; STD-2026-0001 … 0005 drafted (revision 1) from `.codestyle` (HEAD), AGENTS.md, CLAUDE.md, the architecture page and observed code/commands |
+| 2026-12-07 | Capy pinned to its last Go commit; local `replace` removed. EXC-003 withdrawn (STD-2026-0005 rev 2). Gates re-observed (STD-2026-0004 rev 2) |
 
 ## Superseded Rules
 
@@ -110,8 +111,10 @@ None.
 
 Requested (not in force): [EXC-001](std-2026-0005-exceptions.md#exc-001--top-level-layout-vs-vhco-validate)
 top-level layout vs `vhco validate`; [EXC-002](std-2026-0005-exceptions.md#exc-002--run-modes-live-in-orchestratorusecases)
-run modes in `orchestrator/usecases/`; [EXC-003](std-2026-0005-exceptions.md#exc-003--local-capy-replace-in-gomod)
-local Capy `replace` (expires 2026-12-19).
+run modes in `orchestrator/usecases/`.
+
+Withdrawn: [EXC-003](std-2026-0005-exceptions.md#exc-003--local-capy-replace-in-gomod) local Capy `replace`.
+It is no longer needed because `go.mod` pins capy and has no replace (2026-12-07).
 
 ## Unresolved Conflicts
 

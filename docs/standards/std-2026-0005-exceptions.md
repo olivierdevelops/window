@@ -5,8 +5,8 @@ document_type: standard
 status: draft
 
 created_date: 2026-11-19
-last_updated: 2026-11-19
-document_revision: 1
+last_updated: 2026-12-07
+document_revision: 2
 
 authors:
   - Olivier
@@ -103,7 +103,7 @@ absorb without hiding a real disagreement or a real defect:
    (vhco validate layout)       vhco validate reports 4 violations
    AGENTS.md "use cases in      run modes are make_run_* builders in        EXC-002
    features/<f>/" + ARCH-005    orchestrator/usecases/
-   GATE-001/002/006             go.mod replace → ../capylang-claude,        EXC-003
+   GATE-001/002/006             go.mod replace → ../capylang-claude,        EXC-003 (withdrawn 2026-12-07)
    (clean build)                which has no go.mod → build fails
 ```
 
@@ -118,7 +118,7 @@ scope; they follow that standard's own process.
 |---|---|---|---|
 | EXC-001 | Requested: the top-level layout of ARCH-005 (`appio/ assets/ domain/ features/ infra/ orchestrator/` + `demos/ docs/ site/`) is accepted even though `vhco validate .` expects exactly `domain/ features/ io/ infra/ orchestrator/` | Adding further top-level folders under cover of this exception | Applies only once approved |
 | EXC-002 | Requested: run-mode builders (`make_run_*_mode.go`, `make_init_window.go`) stay in `orchestrator/usecases/` instead of pure use cases under `features/<f>/` (AGENTS.md) or a `usecases/` top-level folder (`.codestyle`) | Putting new pure, surface-blind use cases in `orchestrator/usecases/` | Applies only once approved |
-| EXC-003 | Requested, short-lived: `go.mod` may `replace github.com/olivierdevelops/capy` with a local checkout during Capy co-development | Keeping a replace whose target does not build; releasing with any local replace | Applies only once approved; expires 2026-12-19 |
+| EXC-003 | **Withdrawn 2026-12-07** — no longer needed: `go.mod` has no local replace | — | — |
 
 ### EXC-001 — Top-level layout vs `vhco validate`
 
@@ -154,6 +154,14 @@ scope; they follow that standard's own process.
 | Scope | The single `replace github.com/olivierdevelops/capy => …` line in `go.mod`, on development branches only |
 | Expiry | 2026-12-19 |
 | Condition | Before approval the replace must point to a checkout that builds, or be removed in favour of the tagged `v0.20.0`; never present in a release (REF-2026-0001 §32) |
+| **Outcome** | **Withdrawn 2026-12-07.** The replace was removed. The tag `v0.20.0` could not be used because its `go.mod` declares `github.com/luowensheng/capy`. `go.mod` now requires `v0.20.1-0.20260913223039-ca4ce021c2dc` (commit `ca4ce02`, the last with Go code) from GitHub via the public Go proxy. Capy moved to Rust in `1c97a6b`, so later tags have no Go package. GATE-001, GATE-002 and GATE-006 pass on a clean checkout (STD-2026-0004, observation 2026-12-07). |
+
+```text
+ before                                         after
+ go.mod ─replace─▶ ../capylang-claude           go.mod ─require─▶ github.com/olivierdevelops/capy
+                   (Rust only, no go.mod)                         @ ca4ce02 (pseudo-version, go.sum pinned)
+ builds on: no machine                          builds on: any machine with Go + network
+```
 
 ## Examples
 
@@ -207,3 +215,4 @@ Owner: Olivier. Review when any trigger in `review_triggers` fires, and at least
 | Revision | Date | Author | Change |
 |---|---|---|---|
 | 1 | 2026-11-19 | Olivier (drafted by Claude agent) | Initial register with three requested exceptions (EXC-001..003) |
+| 2 | 2026-12-07 | Claude (agent, for Olivier) | EXC-003 withdrawn: the local Capy replace was removed and capy pinned to the last Go commit as a pseudo-version. |

@@ -5,8 +5,8 @@ document_type: project-goals
 status: draft
 
 created_date: 2026-11-19
-last_updated: 2026-11-19
-document_revision: 1
+last_updated: 2026-12-07
+document_revision: 2
 
 authors:
   - Olivier
@@ -156,13 +156,15 @@ Non-goals:
 
 ```text
    GOAL-001 ----depends on----> system webview per OS (WebKit / WebKitGTK / WebView2)
-   GOAL-002 ----depends on----> Capy module (go.mod replace -> local checkout)
+   GOAL-002 ----depends on----> Capy module (go.mod pins github.com/olivierdevelops/capy @ ca4ce02)
    GOAL-004 ----constrains----> GOAL-001 (remote-URL modes must not gain native access)
 ```
 
 - Engineering rules live in [docs/standards/](../standards/index.md); they are not repeated here.
-- `go.mod` points Capy at a local checkout (`replace ... => /Users/.../capylang-claude`). Reproducible
-  builds for GOAL-002 depend on pinning a tagged Capy release instead.
+- `go.mod` pins Capy to `ca4ce02`, the last commit with the Go implementation, as a pseudo-version.
+  Builds are reproducible, but Capy is now Rust-only and that commit gets no more fixes. Long term,
+  GOAL-002 depends on moving to Capy's Go binding of the Rust engine (`github.com/olivierdevelops/capy/rustbind`,
+  a different API) or keeping the Go engine elsewhere.
 - Risk: GOAL-004 changes default behaviour of url and browser modes. Apps that rely on native features
   from remote pages would break, so the change needs an explicit opt-in path.
 
@@ -188,3 +190,4 @@ records an `approval` block and sets the status to `approved` and then `active`.
 | Revision | Date | Author | Change |
 |---|---|---|---|
 | 1 | 2026-11-19 | Claude (agent, for Olivier) | Initial draft derived from README.md and the 2026-11-19 code review |
+| 2 | 2026-12-07 | Claude (agent, for Olivier) | Capy dependency note: pinned to the last Go commit instead of a local replace; risk that Capy is Rust-only now. |

@@ -5,8 +5,8 @@ document_type: standard
 status: draft
 
 created_date: 2026-11-19
-last_updated: 2026-11-19
-document_revision: 1
+last_updated: 2026-12-07
+document_revision: 2
 
 authors:
   - Olivier
@@ -216,9 +216,30 @@ Observed on 2026-11-19 (macOS, Go 1.24.1, vhco 1.7.1):
 | GATE-004 | FAIL | 4 violations: extra top-level folders `appio`, `assets`, `site`; missing `io` |
 | GATE-005 | FAIL | `docs/` is being migrated to REF-2026-0001 in this change; findings remain open (see the migration report in the index) |
 
+Observed on 2026-12-07 (macOS 27.2, Go 1.24.1, branch `window-lifecycle-events`, after capy was pinned):
+
+| Gate | Result | Evidence |
+|---|---|---|
+| GATE-001 | PASS | `go build .` on this tree and on a fresh `git clone`. capy resolves from the public Go proxy as `v0.20.1-0.20260913223039-ca4ce021c2dc` (commit `ca4ce02`, the last with Go code) |
+| GATE-006 | PASS | `go vet ./...` reports nothing |
+| GATE-002 | PASS | `go test -race -count=1 ./...`: all 10 packages `ok` (a `node` on PATH is needed for the capyx tests) |
+| GATE-003 | PASS | 15/15 `demos/capyx/*.capytest` with a `window` built from this tree (needs `node` on PATH) |
+| GATE-004 | FAIL | 3 violations: extra top-level folders `appio`, `site`; missing `io` (EXC-001 requested) |
+| GATE-005 | PASS for changed docs | no `error` findings in the documents changed on this branch; 22 errors remain in unchanged documents |
+
+```text
+            2026-11-19   2026-12-07
+ GATE-001   FAIL         PASS
+ GATE-006   FAIL         PASS
+ GATE-002   FAIL         PASS
+ GATE-003   FAIL 0/15    PASS 15/15
+ GATE-004   FAIL (4)     FAIL (3)
+ GATE-005   FAIL         PASS for changed docs
+```
+
 ## Exceptions
 
-None approved. Requested: EXC-001, EXC-002 (affect GATE-004) and EXC-003 (affects GATE-001/002/006) in
+None approved. Requested: EXC-001, EXC-002 (affect GATE-004) and EXC-003 (affected GATE-001/002/006; withdrawn 2026-12-07, no longer needed) in
 [STD-2026-0005](std-2026-0005-exceptions.md).
 
 ## Owner and Review Triggers
@@ -253,3 +274,4 @@ Owner: Olivier. Review when any trigger in `review_triggers` fires, and at least
 | Revision | Date | Author | Change |
 |---|---|---|---|
 | 1 | 2026-11-19 | Olivier (drafted by Claude agent) | Initial draft; gate commands and results observed on 2026-11-19 |
+| 2 | 2026-12-07 | Claude (agent, for Olivier) | Added the 2026-12-07 gate observation: GATE-001/002/003/006 pass after capy was pinned; EXC-003 withdrawn. |
