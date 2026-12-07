@@ -10,5 +10,9 @@
         showMessage: function (opts) {
             return __native_dialogs_showMessage(opts || {});
         },
+        // → "ok" | "cancel" | "extra"
+        confirm: function (opts) {
+            return __native_dialogs_confirm(opts || {});
+        },
     };
 })();

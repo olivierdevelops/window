@@ -5,8 +5,8 @@ document_type: api
 status: active
 
 created_date: 2026-05-29
-last_updated: 2026-11-19
-document_revision: 2
+last_updated: 2026-12-07
+document_revision: 3
 
 authors:
   - Olivier
@@ -74,11 +74,11 @@ next_review_date: 2027-05-19
 
 > **Status:** Active
 > **Created:** 2026-05-29
-> **Last Updated:** 2026-11-19
+> **Last Updated:** 2026-12-07
 > **Affected Versions:** 1.2.0 and later
 > **Owner:** Olivier
 > **Affected Components:** native-features
-> **Document ID:** API-2026-0002 (revision 2)
+> **Document ID:** API-2026-0002 (revision 3)
 
 ## Summary
 
@@ -201,6 +201,9 @@ const paths = await window.NATIVE.dialogs.openFile({
   filters: ["*.txt", "*.md"],
 })
 
+// Folder picker (1.4+) → string[] with the chosen folder; filters are ignored
+const [dir] = await window.NATIVE.dialogs.openFile({ title: "Open Folder", directory: true })
+
 // Save file dialog → string path or empty string if cancelled
 const savePath = await window.NATIVE.dialogs.saveFile({
   title: "Save as…",
@@ -212,7 +215,31 @@ await window.NATIVE.dialogs.showMessage({
   message: "File saved successfully.",
   kind: "info",    // "info" | "warn" | "error"
 })
+
+// Ask a question (1.4+) → "ok" | "cancel" | "extra"   (closing the dialog = "cancel")
+const answer = await window.NATIVE.dialogs.confirm({
+  title: "Unsaved changes",
+  message: "Save changes to main.go?",
+  ok: "Save",            // optional; OS default "OK"
+  extra: "Don't Save",   // optional third button
+  cancel: "Cancel",      // optional; OS default "Cancel"
+  default_cancel: false, // true makes Cancel the default button
+})
 ```
+
+`confirm` options:
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `title` | string | `""` | Dialog title |
+| `message` | string | `""` | The question |
+| `ok` | string | OS default | Affirmative button label |
+| `cancel` | string | OS default | Cancel button label |
+| `extra` | string | none | Third button, shown only when set |
+| `default_cancel` | bool | `false` | Make Cancel the default button |
+
+Results: `"ok"`, `"cancel"` (also Escape or closing the dialog) or `"extra"`. The promise rejects only when the OS
+dialog itself fails. A webview page has no working `window.confirm()`; use this instead.
 
 ---
 
@@ -333,3 +360,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 |---|---|---|---|
 | 1 | 2026-05-29 | Olivier | Initial document, created as `docs/native-features.md` before the documentation standard was adopted. |
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned API-2026-0002, moved to `docs/api/api-2026-0002-native-features.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
+| 3 | 2026-12-07 | Claude (agent, for Olivier) | `dialogs`: folder picker (`openFile({directory: true})`) and `confirm` with typed options and results (PROP-2026-0006). |

@@ -204,8 +204,13 @@ func bindNativeDialogs(win features.Windowing, h features.WindowHandle, nd featu
 	}); err != nil {
 		return err
 	}
-	return win.Bind(h, "__native_dialogs_showMessage", func(opts features.MessageDialogOptions) error {
+	if err := win.Bind(h, "__native_dialogs_showMessage", func(opts features.MessageDialogOptions) error {
 		return nd.ShowMessage(opts)
+	}); err != nil {
+		return err
+	}
+	return win.Bind(h, "__native_dialogs_confirm", func(opts features.ConfirmDialogOptions) (string, error) {
+		return nd.Confirm(opts)
 	})
 }
 

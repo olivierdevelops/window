@@ -10,9 +10,10 @@ func MakeNativeDialogs() features.NativeDialogs {
 	return features.NativeDialogs{
 		OpenFile: func(opts features.FileDialogOptions) ([]string, error) {
 			return infranative.OpenFile(infranative.FileDialogOpts{
-				Title:   opts.Title,
-				Filters: opts.Filters,
-				Multi:   opts.Multi,
+				Title:     opts.Title,
+				Filters:   opts.Filters,
+				Multi:     opts.Multi,
+				Directory: opts.Directory,
 			})
 		},
 		SaveFile: func(opts features.FileDialogOptions) (string, error) {
@@ -26,6 +27,16 @@ func MakeNativeDialogs() features.NativeDialogs {
 				Title:   opts.Title,
 				Message: opts.Message,
 				Kind:    opts.Kind,
+			})
+		},
+		Confirm: func(opts features.ConfirmDialogOptions) (string, error) {
+			return infranative.Confirm(infranative.ConfirmOpts{
+				Title:         opts.Title,
+				Message:       opts.Message,
+				OK:            opts.OK,
+				Cancel:        opts.Cancel,
+				Extra:         opts.Extra,
+				DefaultCancel: opts.DefaultCancel,
 			})
 		},
 	}
