@@ -63,7 +63,7 @@ docs/
 
 ## Releases
 
-- none yet
+- [REL-1.3.0](releases/v1/rel-1.3.0-release-notes.md): Release 1.3.0 (completed)
 
 ## Indexes
 

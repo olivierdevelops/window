@@ -21,7 +21,9 @@ Changelogs not tied to a tag.
 
 ## Active documents
 
-None yet.
+| ID | Title | Status | Revision | Last updated |
+|---|---|---|---|---|
+| [REL-1.3.0](v1/rel-1.3.0-release-notes.md) | Release 1.3.0 | completed | 1 | 2026-12-07 |
 
 ## Deprecated, superseded and archived documents
 
