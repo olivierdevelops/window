@@ -10,14 +10,32 @@ const trustScript = `(function() {
 
     // ── Clipboard ────────────────────────────────────────────────────────
     const _clip = {
+        // Pasting needs a focused field, so a hidden textarea takes focus for
+        // a moment; the previously focused element and its selection (text
+        // fields and contenteditable ranges) are restored afterwards.
         readText: () => new Promise((resolve, reject) => {
+            const prev = document.activeElement
+            const isField = prev && (prev.tagName === 'INPUT' || prev.tagName === 'TEXTAREA')
+            const selStart = isField ? prev.selectionStart : null
+            const selEnd = isField ? prev.selectionEnd : null
+            const docSel = window.getSelection ? window.getSelection() : null
+            const range = (!isField && docSel && docSel.rangeCount) ? docSel.getRangeAt(0).cloneRange() : null
             const ta = document.createElement('textarea')
             ta.style.cssText = 'position:fixed;top:-9999px;opacity:0'
             document.body.appendChild(ta)
-            ta.focus()
-            const ok = document.execCommand('paste')
-            const text = ta.value
-            document.body.removeChild(ta)
+            let ok = false, text = ''
+            try {
+                ta.focus()
+                ok = document.execCommand('paste')
+                text = ta.value
+            } finally {
+                document.body.removeChild(ta)
+                try {
+                    if (prev && prev !== document.body && typeof prev.focus === 'function') prev.focus({ preventScroll: true })
+                    if (isField && selStart !== null) prev.setSelectionRange(selStart, selEnd)
+                    else if (range && docSel) { docSel.removeAllRanges(); docSel.addRange(range) }
+                } catch (_) {}
+            }
             ok ? resolve(text) : reject(new Error('paste unavailable'))
         }),
         writeText: (text) => new Promise((resolve, reject) => {
@@ -54,10 +72,15 @@ const trustScript = `(function() {
         if (!(e.ctrlKey || e.metaKey) || e.key !== 'v') return
         const el = document.activeElement
         if (!el) return
+        // Caret captured before reading, so the text goes where the user was.
+        const isField = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'
+        const s0 = isField ? el.selectionStart : null
+        const e0 = isField ? el.selectionEnd : null
         _clip.readText().then(text => {
-            if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
-                const s = el.selectionStart ?? el.value.length
-                const end = el.selectionEnd ?? el.value.length
+            if (isField) {
+                if (document.activeElement !== el) el.focus()
+                const s = s0 ?? el.value.length
+                const end = e0 ?? el.value.length
                 el.value = el.value.slice(0, s) + text + el.value.slice(end)
                 el.selectionStart = el.selectionEnd = s + text.length
                 el.dispatchEvent(new Event('input', { bubbles: true }))

@@ -1,0 +1,54 @@
+app "Kit test" 400x400
+
+capability Store
+  fn fetch()
+end
+
+provide Store as memStore
+  fn fetch()
+    return "real"
+  end
+end
+
+component kit
+  <div class="col">
+    <select class="country" bind:value={country}>
+      <option value="US">United States</option>
+      <option value="CA">Canada</option>
+    </select>
+    <p class="shown">country={{ country }}</p>
+    {#if user}
+      <p class="user">{{ user.name }}</p>
+    {/if}
+    <button class="logout" on:click={logout}>logout</button>
+    <ul>
+      {#for t in tags}
+        <li><span>{{ $i }}:{{ t }}</span><button class="rm" on:click={drop($i)}>x</button></li>
+      {/for}
+    </ul>
+    <button class="pop" on:click={popTag}>pop</button>
+    <p class="loaded">loaded={{ loaded }}</p>
+  </div>
+end
+
+handler kit
+  state country = "US"
+  state user = {name: "ann"}
+  state tags = ["a", "a", "b"]
+  state loaded = "no"
+  needs Store as store
+  on logout()
+    user = null
+  end
+  on drop(i)
+    tags.splice(i, 1)
+  end
+  on popTag()
+    tags.pop()
+  end
+  on load()
+    loaded = await store.fetch()
+  end
+end
+
+mount kit

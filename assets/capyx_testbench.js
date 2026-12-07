@@ -141,7 +141,12 @@
   }
 
   // record real clicks in the preview as steps (so a non-dev just clicks).
+  // remount() calls this every time; the listener is registered once per
+  // preview element (one listener per remount recorded each click N times).
+  var recordingWiredOn = null;
   function wireRecording() {
+    if (recordingWiredOn === preview) return;
+    recordingWiredOn = preview;
     on(preview, "click", function (e) {
       if (!bench.recording) return;
       var t = e.target;
@@ -297,6 +302,12 @@
   function runScenario() {
     var sc = { name: (bench.component || "?") + " — recorded", steps: bench.steps.slice() };
     var res = K.runScenario(sc);
+    // a scenario with async `call` steps returns a promise
+    if (res && typeof res.then === "function") { res.then(showResult); return; }
+    showResult(res);
+  }
+
+  function showResult(res) {
     clear(stepList);
     res.steps.forEach(function (st) {
       var row = el("div", "cb-step " + (st.ok ? "cb-ok" : "cb-fail"));

@@ -15,7 +15,9 @@ class ResponseWriter:
         await self._send_func(self.function, reply, self.request_id)
 
     async def eval(self, js_code: str):
-        await self._send_func(self.function, None, self.request_id, eval=js_code)
+        # done=False: an eval must not close the request, so a later
+        # rw.send() still reaches the page.
+        await self._send_func(self.function, None, self.request_id, eval=js_code, done=False)
 
 
 class App:

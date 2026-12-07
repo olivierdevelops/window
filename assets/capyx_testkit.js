@@ -223,7 +223,10 @@
     if (!node) throw new Error("input element not found");
     if (node.type === "checkbox") { node.checked = !!value; }
     else { node.value = String(value); }
+    // a real user edit fires both; CAPYX.model listens for `change` on
+    // <select> and `input` elsewhere.
     dispatch(node, "input");
+    dispatch(node, "change");
   }
 
   function fire(event, target) { dispatch(find(target), event); }
@@ -276,8 +279,24 @@
     },
   };
 
+  function isThenable(v) {
+    return v != null && (typeof v === "object" || typeof v === "function") && typeof v.then === "function";
+  }
+
+  // A promise handed to a caller that expects a plain result object: if it is
+  // JSON-encoded without being awaited it reads as a failure, never a pass.
+  function asyncResult(p, name) {
+    p.toJSON = function () {
+      return { name: name, ok: false, results: [], steps: [], passed: 0, failed: 1,
+        error: "scenario has async steps: await runScenario/runSuite before reading the result" };
+    };
+    return p;
+  }
+
   // ── scenario / suite interpreter ───────────────────────────────────────────
   // A step is { op, ... }. Returns { name, ok, steps:[{op,ok,message}], error }.
+  // When a `call` step returns a promise, the remaining steps run after it
+  // settles and runScenario returns a promise of that result instead.
   function runScenario(sc) {
     current = null;
     pendingMocks = {};
@@ -287,73 +306,109 @@
       result.steps.push(entry);
       if (!r.ok) result.ok = false;
     }
-    try {
-      var steps = sc.steps || [];
-      for (var i = 0; i < steps.length; i++) {
-        var s = steps[i];
-        switch (s.op) {
-          case "mount":
-            mountIsolated(s.component, { handler: s.handler });
-            record("mount " + s.component, ok(true));
-            break;
-          case "set":
-            if (current && current.handler) current.handler[s.field] = s.value;
-            record("set " + s.field, ok(!!(current && current.handler), current ? "" : "no handler to set state on"));
-            break;
-          case "mock":
-            setMock(s.cap, s.method, s.returns);
-            record("mock " + s.cap + "." + s.method, ok(true));
-            break;
-          case "click":
-            click(s.selector ? { selector: s.selector } : { text: s.text });
-            record("click " + (s.selector || JSON.stringify(s.text)), ok(true));
-            break;
-          case "input":
-            input(s.selector ? { selector: s.selector } : { text: s.text }, s.value);
-            record("input", ok(true));
-            break;
-          case "fire":
-            fire(s.event, s.selector ? { selector: s.selector } : { text: s.text });
-            record("fire " + s.event, ok(true));
-            break;
-          case "call":
-            call(s.method, s.args);
-            record("call " + s.method, ok(true));
-            break;
-          case "expectText":
-            record("expect text", assert.text(s.value, s.negate));
-            break;
-          case "expectState":
-            record("expect state", assert.state(s.field, s.value));
-            break;
-          case "expectCount":
-            record("expect count", assert.count(s.selector, s.count));
-            break;
-          case "expectCalled":
-            record("expect called", assert.called(s.cap, s.method, s.count));
-            break;
-          case "expectClass":
-            record("expect class", assert.cls(s.selector, s["class"]));
-            break;
-          default:
-            record(s.op || "?", ok(false, "unknown step op: " + s.op));
-        }
-      }
-    } catch (e) {
+    function fail(e) {
       result.ok = false;
       result.error = String(e && e.message ? e.message : e);
+      return result;
     }
-    return result;
+    var steps = sc.steps || [];
+    // runs steps from index i; returns result, or a promise of it.
+    function runFrom(i) {
+      try {
+        for (; i < steps.length; i++) {
+          var s = steps[i];
+          if (s.op === "call") {
+            var ret = call(s.method, s.args);
+            if (isThenable(ret)) {
+              var op = "call " + s.method, next = i + 1;
+              return Promise.resolve(ret).then(function () {
+                record(op, ok(true));
+                return runFrom(next);
+              }, function (e) {
+                record(op, ok(false, "rejected: " + String(e && e.message ? e.message : e)));
+                return runFrom(next);
+              });
+            }
+            record("call " + s.method, ok(true));
+            continue;
+          }
+          switch (s.op) {
+            case "mount":
+              mountIsolated(s.component, { handler: s.handler });
+              record("mount " + s.component, ok(true));
+              break;
+            case "set":
+              if (current && current.handler) current.handler[s.field] = s.value;
+              record("set " + s.field, ok(!!(current && current.handler), current ? "" : "no handler to set state on"));
+              break;
+            case "mock":
+              setMock(s.cap, s.method, s.returns);
+              record("mock " + s.cap + "." + s.method, ok(true));
+              break;
+            case "click":
+              click(s.selector ? { selector: s.selector } : { text: s.text });
+              record("click " + (s.selector || JSON.stringify(s.text)), ok(true));
+              break;
+            case "input":
+              input(s.selector ? { selector: s.selector } : { text: s.text }, s.value);
+              record("input", ok(true));
+              break;
+            case "fire":
+              fire(s.event, s.selector ? { selector: s.selector } : { text: s.text });
+              record("fire " + s.event, ok(true));
+              break;
+            case "expectText":
+              record("expect text", assert.text(s.value, s.negate));
+              break;
+            case "expectState":
+              record("expect state", assert.state(s.field, s.value));
+              break;
+            case "expectCount":
+              record("expect count", assert.count(s.selector, s.count));
+              break;
+            case "expectCalled":
+              record("expect called", assert.called(s.cap, s.method, s.count));
+              break;
+            case "expectClass":
+              record("expect class", assert.cls(s.selector, s["class"]));
+              break;
+            default:
+              record(s.op || "?", ok(false, "unknown step op: " + s.op));
+          }
+        }
+      } catch (e) {
+        return fail(e);
+      }
+      return result;
+    }
+    var res = runFrom(0);
+    if (isThenable(res)) {
+      return asyncResult(res.then(null, function (e) { return fail(e); }), sc.name);
+    }
+    return res;
   }
 
+  // Returns the suite result, or a promise of it when any scenario is async.
   function runSuite(suite) {
     var out = { name: suite.name || "", results: [], passed: 0, failed: 0 };
-    (suite.scenarios || []).forEach(function (sc) {
-      var r = runScenario(sc);
+    var scenarios = suite.scenarios || [];
+    function add(r) {
       out.results.push(r);
       if (r.ok) out.passed++; else out.failed++;
-    });
-    return out;
+    }
+    function runFrom(i) {
+      for (; i < scenarios.length; i++) {
+        var r = runScenario(scenarios[i]);
+        if (isThenable(r)) {
+          var next = i + 1;
+          return r.then(function (rr) { add(rr); return runFrom(next); });
+        }
+        add(r);
+      }
+      return out;
+    }
+    var res = runFrom(0);
+    return isThenable(res) ? asyncResult(res, out.name) : res;
   }
 
   global.CAPYX_TEST_KIT = {

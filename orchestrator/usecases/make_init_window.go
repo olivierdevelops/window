@@ -55,7 +55,9 @@ func MakeInitWindow(win features.Windowing, bridge features.BackendBridge) func(
 			// No subprocess backend: serve BACKEND.call() from in-process Go
 			// handlers — minimal management, one binary, no socket.
 			reg := infra.BuiltinHandlers()
-			return win.Bind(h, "__CALL_BACKEND", func(functionName string, data map[string]any) map[string]any {
+			// The third argument (the page's reply event id) is unused here:
+			// the result is returned directly.
+			return win.Bind(h, "__CALL_BACKEND", func(functionName string, data map[string]any, _ string) map[string]any {
 				result, err := reg.Dispatch(functionName, data)
 				if err != nil {
 					return map[string]any{"err": err.Error()}
@@ -73,6 +75,11 @@ func MakeInitWindow(win features.Windowing, bridge features.BackendBridge) func(
 				closeNow()
 				return
 			}
+			// {"type":"eval"} pushes run their code in the page (API-2026-0001).
+			if msg.Type == "eval" {
+				win.Eval(h, msg.Code)
+				return
+			}
 			win.SendEvent(h, msg.Function, msg.Data)
 		})
 
@@ -80,24 +87,20 @@ func MakeInitWindow(win features.Windowing, bridge features.BackendBridge) func(
 			return err
 		}
 
-		return win.Bind(h, "__CALL_BACKEND", func(functionName string, data map[string]any) map[string]any {
-			var eventID string
-			id, err := bridge.HandleRequest(functionName, data, func(msg *domain.Message) {
-				// Forward the WHOLE message envelope as the event detail,
-				// not just msg.Data. backend.js's listener destructures
-				// `data`, `done`, etc. from the detail — if we send only
-				// msg.Data, the destructure picks `detail.data` which is
-				// undefined (because msg.Data is the payload, not an
-				// envelope), and the JS callback receives no payload.
-				// Forwarding the full Message keeps `detail.data`,
-				// `detail.done`, and `detail.function` available for the
-				// destructure to work correctly.
+		// The page picks the reply event id and listens on it before calling,
+		// so replies that arrive before this binding returns are not lost and
+		// no shared variable is written after the request is sent.
+		return win.Bind(h, "__CALL_BACKEND", func(functionName string, data map[string]any, eventID string) map[string]any {
+			if eventID == "" {
+				return map[string]any{"err": "__CALL_BACKEND: missing reply event id"}
+			}
+			if _, err := bridge.HandleRequest(functionName, data, func(msg *domain.Message) {
+				// The whole envelope is the detail: backend.js reads data,
+				// done, err, type and code from it.
 				win.SendEvent(h, eventID, msg)
-			})
-			if err != nil {
+			}); err != nil {
 				return map[string]any{"err": err.Error()}
 			}
-			eventID = fmt.Sprintf("backend:result:%s", id)
 			return map[string]any{"eventId": eventID}
 		})
 	}
