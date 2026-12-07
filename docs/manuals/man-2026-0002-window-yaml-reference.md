@@ -6,7 +6,7 @@ status: active
 
 created_date: 2026-05-29
 last_updated: 2026-12-07
-document_revision: 4
+document_revision: 5
 
 authors:
   - Olivier
@@ -211,9 +211,9 @@ mac_app:
 
 | Variable | Description |
 |----------|-------------|
-| `WINDOW_PORT` | Fixed port for the local HTTP server (default: random free port) |
+| `WINDOW_PORT` | Fixed port for the local HTTP server. Unset: the OS picks a free port at the moment the server binds it. A port in use is a fatal error |
 | `DEBUG=1` | Enable Go-side request logging to stdout |
-| `DEV_MODE=1` | Server mode only: skip opening window (serve only) |
+| `DEV_MODE=1` | Server mode only: skip opening window (serve only); prints `window: serving http://127.0.0.1:<port>` on stderr |
 
 ## Mode decision tree
 
@@ -274,3 +274,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned MAN-2026-0002, moved to `docs/manuals/man-2026-0002-window-yaml-reference.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
 | 3 | 2026-12-07 | Claude (agent, for Olivier) | Added `window_events` (PROP-2026-0002 rev 1). |
 | 4 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0003: per-side size defaults (F19), browser mode navigates and re-injects (F14), all modes wire window features (F14, F15), subprocess tree shutdown (F13). |
+| 5 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0005: `WINDOW_PORT` unset → the OS picks at bind time; `DEV_MODE` prints the bound URL. |

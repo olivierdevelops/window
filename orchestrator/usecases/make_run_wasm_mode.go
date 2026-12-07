@@ -37,7 +37,13 @@ func MakeRunWASMMode(win features.Windowing, srv features.StaticServer, cleanup 
 		})
 
 		slot := &windowSlot{}
-		srv.Listen(addr, infra.LogMiddleware(mux), onServerFail(win, slot, cleanup, addr))
+		// Bind now and use the port actually held: choosing a port first and
+		// binding it later lets another process take it (PROP-2026-0005).
+		port, err = srv.Listen(addr, infra.LogMiddleware(mux), onServerFail(win, slot, cleanup, addr))
+		if err != nil {
+			fatal(cleanup, err)
+			return
+		}
 
 		h, err := win.New(cfg.Title, cfg.Size, cfg.DebugMode)
 		if err != nil {

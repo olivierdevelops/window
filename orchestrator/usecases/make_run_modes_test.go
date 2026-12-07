@@ -1,6 +1,7 @@
 package orchusecases
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -27,6 +28,8 @@ type runRecorder struct {
 	listenAddr    string
 	buildMuxCfg   features.StaticMuxConfig
 	resolvedPort  int
+	boundPort     int   // what the fake Listen reports as bound (0: the resolved port)
+	listenErr     error // what the fake Listen returns
 }
 
 func fakeWinForMode(r *runRecorder, handle features.WindowHandle) features.Windowing {
@@ -60,9 +63,16 @@ func fakeSrvForMode(r *runRecorder, port int) features.StaticServer {
 			r.buildMuxCfg = cfg
 			return http.NewServeMux()
 		},
-		Listen: func(addr string, handler http.Handler, onFail func()) {
+		Listen: func(addr string, handler http.Handler, onFail func()) (int, error) {
 			r.listenAddr = addr
 			r.onFail = onFail
+			if r.listenErr != nil {
+				return 0, r.listenErr
+			}
+			if r.boundPort != 0 {
+				return r.boundPort, nil
+			}
+			return port, nil
 		},
 		WaitForServer: func(addr string) error {
 			return nil
@@ -236,5 +246,48 @@ func TestRunProxyMode_ExpandsEnvVars(t *testing.T) {
 	// Should expand env var and proceed (no fatal since port is specified)
 	if r.runCalled == false {
 		t.Error("expected win.Run to be called")
+	}
+}
+
+// ---- PROP-2026-0005: bind once, use the bound port ----
+
+// vhco:test run_modes.bind_once -- server and proxy modes navigate to the port Listen bound, not the one ResolvePort suggested (PROP-2026-0005 T-02)
+func TestRunModes_NavigateToBoundPort(t *testing.T) {
+	for name, run := range map[string]func(features.Windowing, features.StaticServer, *runRecorder){
+		"server": func(w features.Windowing, s features.StaticServer, r *runRecorder) {
+			MakeRunServerMode(w, s, fakeInitWindow(r), MakeCleanup())(&domain.AppConfig{HTML: "<html/>"})
+		},
+		"proxy": func(w features.Windowing, s features.StaticServer, r *runRecorder) {
+			MakeRunProxyMode(w, s, fakeInitWindow(r), MakeCleanup())(&domain.AppConfig{ProxyTarget: "http://127.0.0.1:19999"})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := &runRecorder{boundPort: 41234}
+			run(fakeWinForMode(r, "h1"), fakeSrvForMode(r, 0), r)
+			if r.listenAddr != ":0" {
+				t.Errorf("listenAddr = %q, want :0 (the OS picks at bind)", r.listenAddr)
+			}
+			if len(r.navigateURLs) == 0 || !strings.HasPrefix(r.navigateURLs[0], "http://127.0.0.1:41234") {
+				t.Errorf("Navigate = %v, want http://127.0.0.1:41234", r.navigateURLs)
+			}
+		})
+	}
+}
+
+// vhco:test run_modes.bind_once -- a bind error stops server mode with exit 1 before any window opens (PROP-2026-0005 R2)
+func TestRunServerMode_BindErrorIsFatal(t *testing.T) {
+	codes := captureExit(t)
+	r := &runRecorder{listenErr: errors.New("listen tcp :8080: bind: address already in use")}
+	MakeRunServerMode(fakeWinForMode(r, "h1"), fakeSrvForMode(r, 8080), fakeInitWindow(r), MakeCleanup())(&domain.AppConfig{HTML: "<html/>"})
+	select {
+	case code := <-codes:
+		if code != 1 {
+			t.Errorf("exit code = %d, want 1", code)
+		}
+	default:
+		t.Fatal("bind error did not exit")
+	}
+	if len(r.navigateURLs) != 0 || r.runCalled {
+		t.Error("window opened despite the bind error")
 	}
 }

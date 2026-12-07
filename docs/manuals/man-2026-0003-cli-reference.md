@@ -6,7 +6,7 @@ status: active
 
 created_date: 2026-05-29
 last_updated: 2026-12-07
-document_revision: 4
+document_revision: 5
 
 authors:
   - Olivier
@@ -185,8 +185,19 @@ mac_app:
 |----------|--------|
 | `DEBUG=1` | Enable Go HTTP request logging to stdout; print the generated app directory to stderr |
 | `WINDOW_OUT_DIR=<dir>` | When compiling a `.capyx` / `.htmlx` / `.window` / `.cs` source, write the generated `window.yaml` + `static/*` into `<dir>/<source-name>/` (a persistent, inspectable location) instead of an ephemeral temp dir. Handy for debugging the compiler output. |
-| `DEV_MODE=1` | Server mode only: start the HTTP server but do not open a window |
-| `WINDOW_PORT=<n>` | Use a specific port for the local HTTP server |
+| `DEV_MODE=1` | Server mode only: start the HTTP server but do not open a window. Prints `window: serving http://127.0.0.1:<port>` on stderr once the port is bound |
+| `WINDOW_PORT=<n>` | Use a specific port for the local HTTP server. Unset: the OS picks one when the server binds. A port in use exits 1 with the bind error |
+
+The window's own server binds its port once and keeps it. The window navigates to that exact port, so no
+other local program can step in between choosing a port and using it:
+
+```text
+ $ DEV_MODE=1 window demos/hello/window.yaml
+ window: serving http://127.0.0.1:53817        ◀── stderr; the port is already held
+
+ $ DEV_MODE=1 WINDOW_PORT=8080 window app.yaml   (8080 taken)
+ window: listen tcp :8080: bind: address already in use      ◀── exit 1
+```
 | `WINDOW_SOCK_PATH` | Set by Go; read by backend subprocesses |
 | `WINDOW_CONTROL_SOCK_PATH` | Set by Go; read by controlled-mode subprocesses |
 
@@ -259,3 +270,4 @@ Alignment is **pending**: the canonical use cases are draft and not yet approved
 | 2 | 2026-11-19 | Claude (agent, for Olivier) | Migrated to the documentation standard (revision 9): assigned MAN-2026-0003, moved to `docs/manuals/man-2026-0003-cli-reference.md`, added front matter, visible header, summary, alignment tables, related documents and this history. Body content unchanged apart from rewritten relative links. |
 | 3 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0003: added "Errors" (fatal errors always on stderr, API-05); "Exit behaviour" now covers signals, exit statuses and process-tree shutdown. |
 | 4 | 2026-12-07 | Claude (agent, for Olivier) | Version example updated to 1.3.0 (REL-1.3.0). |
+| 5 | 2026-12-07 | Claude (agent, for Olivier) | PROP-2026-0005: `DEV_MODE` prints the bound URL; `WINDOW_PORT` unset/in-use behaviour; bind-once note. |

@@ -65,10 +65,16 @@ func MakeRunProxyMode(win features.Windowing, srv features.StaticServer, initWin
 			return
 		}
 		addr := fmt.Sprintf(":%d", port)
-		log.Printf("Address: http://127.0.0.1:%d → proxying to %s", port, cfg.ProxyTarget)
 
 		slot := &windowSlot{}
-		srv.Listen(addr, infra.LogMiddleware(mux), onServerFail(win, slot, cleanup, addr))
+		// Bind now and use the port actually held: choosing a port first and
+		// binding it later lets another process take it (PROP-2026-0005).
+		port, err = srv.Listen(addr, infra.LogMiddleware(mux), onServerFail(win, slot, cleanup, addr))
+		if err != nil {
+			fatal(cleanup, err)
+			return
+		}
+		log.Printf("Address: http://127.0.0.1:%d → proxying to %s", port, cfg.ProxyTarget)
 
 		if cfg.ProxyCommand != "" {
 			cmd := infra.GetRunScriptCMD(cfg.ProxyCommand, nil)

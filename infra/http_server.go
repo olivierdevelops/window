@@ -21,24 +21,33 @@ func GetFreePort() (int, error) {
 	return ln.Addr().(*net.TCPAddr).Port, nil
 }
 
-// ResolvePort returns the port from WINDOW_PORT env var, or a free port.
+// ResolvePort returns the port from the WINDOW_PORT env var, or 0, which lets
+// ListenAndServe's bind pick a free port. Choosing a port here and binding it
+// later would let another process take it in between (PROP-2026-0005).
 func ResolvePort() (int, error) {
 	if s := os.Getenv("WINDOW_PORT"); s != "" {
 		return strconv.Atoi(s)
 	}
-	return GetFreePort()
+	return 0, nil
 }
 
-// ListenAndServe starts an HTTP server in a goroutine; calls onFail on error.
-func ListenAndServe(addr string, handler http.Handler, onFail func()) {
+// ListenAndServe binds addr now and serves handler on that listener in a
+// goroutine. It returns the bound port (the real one when addr asks for port 0)
+// or the bind error. If serving fails later, onFail runs and the process exits.
+func ListenAndServe(addr string, handler http.Handler, onFail func()) (int, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return 0, err
+	}
 	go func() {
-		if err := http.ListenAndServe(addr, handler); err != nil {
+		if err := http.Serve(ln, handler); err != nil {
 			if onFail != nil {
 				onFail()
 			}
 			exitWithError(err)
 		}
 	}()
+	return ln.Addr().(*net.TCPAddr).Port, nil
 }
 
 // WaitForServer polls addr until it accepts connections or timeout elapses.

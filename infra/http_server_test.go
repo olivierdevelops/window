@@ -1,6 +1,8 @@
 package infra
 
 import (
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,14 +21,40 @@ func TestGetFreePort(t *testing.T) {
 	}
 }
 
+// vhco:test http_server.bind_once -- with WINDOW_PORT unset the port is 0, so the bind itself picks one (PROP-2026-0005)
 func TestResolvePort_Default(t *testing.T) {
 	os.Unsetenv("WINDOW_PORT")
 	port, err := ResolvePort()
 	if err != nil {
 		t.Fatal(err)
 	}
+	if port != 0 {
+		t.Errorf("expected 0 (bind picks), got %d", port)
+	}
+}
+
+// vhco:test http_server.bind_once -- ListenAndServe holds the port before returning and reports the real one; a taken port is an error (PROP-2026-0005 T-01)
+func TestListenAndServe_BindsBeforeReturning(t *testing.T) {
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("mine")) })
+	port, err := ListenAndServe("127.0.0.1:0", h, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if port <= 0 {
-		t.Errorf("expected positive port, got %d", port)
+		t.Fatalf("port = %d, want the bound port", port)
+	}
+	// Already bound: no wait needed, and the answer is ours.
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if string(b) != "mine" {
+		t.Errorf("body = %q, want mine", b)
+	}
+	if _, err := ListenAndServe(fmt.Sprintf("127.0.0.1:%d", port), h, nil); err == nil {
+		t.Error("binding a port in use: want an error")
 	}
 }
 
