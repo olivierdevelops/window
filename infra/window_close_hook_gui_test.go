@@ -50,12 +50,17 @@ func runCloseHookGUICheck() error {
 		closedByUs.Store(true)
 		CloseWebviewWindow(h) // must close without asking again
 	}()
+	ran := make(chan struct{})
 	go func() { // watchdog: never hang the test binary
-		time.Sleep(5 * time.Second)
-		h.WV.Dispatch(func() { h.WV.Terminate() })
+		select {
+		case <-time.After(5 * time.Second):
+			h.WV.Dispatch(func() { h.WV.Terminate() })
+		case <-ran: // the window is about to be destroyed: Dispatch would crash
+		}
 	}()
 
 	h.WV.Run()
+	close(ran)
 
 	switch {
 	case asked.Load() != 1:
