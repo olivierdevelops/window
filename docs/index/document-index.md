@@ -67,6 +67,7 @@
 |---|---|---|---|---|---|---|
 | [REL-1.3.0](../releases/v1/rel-1.3.0-release-notes.md) | Release 1.3.0 | completed | 1 | Olivier | 2026-12-07 | 2027-06-07 |
 | [REL-1.3.1](../releases/v1/rel-1.3.1-release-notes.md) | Release 1.3.1 | completed | 1 | Olivier | 2026-12-07 | 2027-06-07 |
+| [REL-1.4.0](../releases/v1/rel-1.4.0-release-notes.md) | Release 1.4.0 | completed | 1 | Olivier | 2026-12-07 | 2027-06-07 |
 
 ## research
 
