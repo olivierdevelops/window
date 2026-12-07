@@ -27,8 +27,8 @@ func TestRewriteHTMLXComponents(t *testing.T) {
 		`arg literal "card"`,
 		`arg capture title raw`,
 		`block_close_seq "</" "card" ">"`,
-		"${escapeHtml title}", // {title} prop interpolation
-		"${body}",             // <slot> became the body slot
+		"${escapeHtml (decoded title)}", // {title} prop interpolation
+		"${body}",                       // <slot> became the body slot
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("rewritten source missing %q\n---\n%s", want, out)

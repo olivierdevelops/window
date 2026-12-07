@@ -45,7 +45,7 @@ function app
 <html lang="en"><head><meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark light" />
-<title>${escapeHtml title}</title>
+<title>${escapeHtml (decoded title)}</title>
 <style>
   /* ── Cross-OS normalization ──────────────────────────────────────────
      WKWebView (macOS), WebView2/Chromium (Windows) and WebKitGTK (Linux)
@@ -167,24 +167,27 @@ end
 
 # ── attribute: key="value" (a named nonterminal, repeated via `*`) ─────
 # `raw` consumes exactly one token so the closing `>` of the tag is never
-# swallowed by the expression parser.
+# swallowed by the expression parser. Backslash escapes (\" \\ \n …) are
+# decoded, then the value is HTML-escaped so it can never break out of the
+# quoted attribute.
 function attribute
     arg capture key ident
     arg literal "="
     arg capture val raw
-    write ` ${key}="${val}"`
+    write ` ${key}="${escapeHtml (decoded val)}"`
 end
 
 # ── text node: a quoted "string" becomes escaped literal content ───────
+# Backslash escapes (\" \\ \n …) are decoded before HTML-escaping.
 function text
     bare
     arg capture s raw
-    write `${escapeHtml s}`
+    write `${escapeHtml (decoded s)}`
 end
 
 # ── output: window.yaml (size + title come from <app …>) ───────────────
 file "window.yaml"
-    write `title: ${toJSON context.title}
+    write `title: ${toJSON (decoded context.title)}
 entry_path: ./static/index.html
 static_dirs:
   "/static": ./static/

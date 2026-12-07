@@ -1,6 +1,7 @@
 package infra
 
 import (
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -35,7 +36,7 @@ func ListenAndServe(addr string, handler http.Handler, onFail func()) {
 			if onFail != nil {
 				onFail()
 			}
-			log.Fatal(err)
+			exitWithError(err)
 		}
 	}()
 }
@@ -77,10 +78,10 @@ func BuildStaticMux(html, entryPath string, dirs, files map[string]string) *http
 	for urlPath, path := range dirs {
 		info, err := os.Stat(path)
 		if err != nil {
-			log.Fatal(err)
+			exitWithError(fmt.Errorf("static_dirs %q: %w", urlPath, err))
 		}
 		if !info.IsDir() {
-			log.Fatalf("%s must be a directory", path)
+			exitWithError(fmt.Errorf("static_dirs %q: %s must be a directory", urlPath, path))
 		}
 		if !strings.HasSuffix(urlPath, "/") {
 			urlPath += "/"
@@ -114,4 +115,11 @@ func BuildStaticMux(html, entryPath string, dirs, files map[string]string) *http
 	})
 
 	return mux
+}
+
+// exitWithError reports a fatal error on stderr and exits 1. Unlike log.Fatal
+// it is not hidden when info logging is silenced (PROP-2026-0003 F18).
+func exitWithError(err error) {
+	fmt.Fprintln(os.Stderr, "window:", err)
+	os.Exit(1)
 }

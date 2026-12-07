@@ -131,9 +131,14 @@ func (p *tplParser) parseNodes() ([]tplNode, string, error) {
 				continue
 			}
 		}
-		// plain text up to next '<' or '{'
+		// Plain text up to the next '<' or the next '{' that opens a construct
+		// ({{, {#, {/). A lone '{' (e.g. `a {b} c`, or a trailing '{') is
+		// literal text; it must be consumed here or the loop never advances.
 		start := p.i
-		for p.i < len(p.s) && p.s[p.i] != '<' && p.s[p.i] != '{' {
+		for p.i < len(p.s) && p.s[p.i] != '<' {
+			if p.s[p.i] == '{' && p.i > start && p.opensConstruct(p.i) {
+				break
+			}
 			p.i++
 		}
 		text := p.s[start:p.i]
@@ -142,6 +147,19 @@ func (p *tplParser) parseNodes() ([]tplNode, string, error) {
 		}
 	}
 	return nodes, "", nil
+}
+
+// opensConstruct reports whether the '{' at i starts a mustache ({{) or a
+// control marker ({#…} / {/…}).
+func (p *tplParser) opensConstruct(i int) bool {
+	if i+1 >= len(p.s) {
+		return false
+	}
+	switch p.s[i+1] {
+	case '{', '#', '/':
+		return true
+	}
+	return false
 }
 
 func (p *tplParser) readUntil(delim string) string {
@@ -478,6 +496,9 @@ func genNode(n tplNode, ctx genCtx) (string, error) {
 
 func genElement(n tplNode, ctx genCtx) (string, error) {
 	var b strings.Builder
+	// Two-way bindings are emitted after the children: a <select>'s initial
+	// value can only be applied once its <option>s exist.
+	var models strings.Builder
 	for _, a := range n.attrs {
 		if a.name == "" {
 			continue
@@ -500,7 +521,7 @@ func genElement(n tplNode, ctx genCtx) (string, error) {
 			b.WriteString("CAPYX.on(__n," + jsStr(a.name) + "," + genEventHandler(a.value, ctx) + ");")
 		case "model":
 			path := rewriteViewExpr(a.value, ctx.locals)
-			b.WriteString("CAPYX.model(__n,function(){return " + path + ";},function($v){" + path + "=$v;});")
+			models.WriteString("CAPYX.model(__n,function(){return " + path + ";},function($v){" + path + "=$v;});")
 		}
 	}
 	appends, err := genAppends(n.kids, "__n", ctx)
@@ -508,6 +529,7 @@ func genElement(n tplNode, ctx genCtx) (string, error) {
 		return "", err
 	}
 	b.WriteString(appends)
+	b.WriteString(models.String())
 	return "CAPYX.el(" + jsStr(n.tag) + ",function(__n){" + b.String() + "})", nil
 }
 
@@ -522,7 +544,10 @@ func genEventHandler(value string, ctx genCtx) string {
 		}
 		return "function($e){return H." + v + "(" + arg + ");}"
 	}
-	return "function($e){" + rewriteViewExpr(v, ctx.locals) + ";}"
+	// `$e` is the handler's own event parameter, never a handler field.
+	locals := ctx.child().locals
+	locals["$e"] = true
+	return "function($e){" + rewriteViewExpr(v, locals) + ";}"
 }
 
 func genFor(n tplNode, ctx genCtx) (string, error) {

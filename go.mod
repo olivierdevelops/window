@@ -7,16 +7,16 @@ go 1.24.1 //.12
 require (
 	github.com/fsnotify/fsnotify v1.7.0
 	github.com/google/uuid v1.6.0
-	github.com/olivierdevelops/capy v0.20.0
 	github.com/ncruces/zenity v0.10.14
+	github.com/olivierdevelops/capy/rust/gobind v0.12.1
 	github.com/russross/blackfriday/v2 v2.1.0
-	github.com/tetratelabs/wazero v1.7.0
+	github.com/tetratelabs/wazero v1.9.0
 	github.com/webview/webview_go v0.0.0-20240831120633-6173450d4dd6
 	gopkg.in/yaml.v3 v3.0.1
 )
 
-// Use the local checkout for the latest Capy (ahead of the tagged release).
-replace github.com/olivierdevelops/capy => /Users/oliverlaleau/Documents/projects/capylang-claude
+// Capy runs as its Rust engine compiled to WebAssembly, through the Go binding
+// github.com/olivierdevelops/capy/rust/gobind (tags rust/gobind/vX.Y.Z).
 
 require (
 	github.com/akavel/rsrc v0.10.2 // indirect

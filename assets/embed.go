@@ -61,3 +61,6 @@ var CapyxDOMShimJS []byte
 
 //go:embed capyx_testbench.js
 var CapyxTestbenchJS []byte
+
+//go:embed window_events.js
+var WindowEventsJS []byte

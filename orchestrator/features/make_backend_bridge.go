@@ -1,6 +1,7 @@
 package orchfeatures
 
 import (
+	"fmt"
 	"webview_gui/domain"
 	"webview_gui/features"
 	"webview_gui/infra"
@@ -27,6 +28,12 @@ func MakeBackendBridge() features.BackendBridge {
 		},
 		HandleRequest: func(fn string, data map[string]any, onReply func(*domain.Message)) (string, error) {
 			return ss.HandleRequest(fn, data, onReply)
+		},
+		Notify: func(fn string, data map[string]any) error {
+			if ss == nil {
+				return fmt.Errorf("backend not started")
+			}
+			return ss.Notify(fn, data)
 		},
 		OnServerPush: func(cb func(*domain.Message)) {
 			pushCb = cb

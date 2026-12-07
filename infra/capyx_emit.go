@@ -69,8 +69,8 @@ func (app *capyxApp) genIndexHTML() (string, error) {
 	b.WriteString("<title>" + htmlEscape(app.title) + "</title>\n")
 	b.WriteString("<style>\n" + css.String() + "</style>\n")
 	b.WriteString("</head>\n<body>\n<div id=\"app\"></div>\n")
-	b.WriteString("<script>\n" + app.runtime + "\n</script>\n")
-	b.WriteString("<script>\n" + appJS + "\n</script>\n")
+	b.WriteString("<script>\n" + escapeInlineScript(app.runtime) + "\n</script>\n")
+	b.WriteString("<script>\n" + escapeInlineScript(appJS) + "\n</script>\n")
 	b.WriteString("</body>\n</html>\n")
 	return b.String(), nil
 }
@@ -209,7 +209,7 @@ func genMethodLiteral(m capyxMethod) string {
 	if m.async {
 		prefix = "async function"
 	}
-	return m.name + ":" + prefix + "(" + m.args + "){\n" + m.body + "}"
+	return m.name + ":" + prefix + "(" + m.args + "){\n" + bindParams(m.body, m.args) + "}"
 }
 
 func (app *capyxApp) genComponentFn(c capyxComponent) (string, error) {
@@ -249,42 +249,169 @@ func themeVars(css string) string {
 
 // scopeCSS qualifies every selector with the component's scope class so styles
 // can't leak, and resolves {{ theme.* }} to CSS custom properties.
+//
+// It is brace-depth aware: rules nested in conditional group at-rules
+// (@media, @supports, @container, @layer, @document, @scope) are scoped
+// recursively; the bodies of other at-rules (@keyframes, @font-face, @page,
+// @counter-style, …) are copied untouched; block-less at-rules (`@import …;`)
+// pass through as-is.
 func scopeCSS(css, scope string, theme map[string]string) string {
-	css = themeVars(css)
+	return scopeCSSBlock(themeVars(css), scope)
+}
+
+// cssGroupAtRules contain ordinary style rules whose selectors need scoping.
+var cssGroupAtRules = map[string]bool{
+	"media": true, "supports": true, "container": true, "layer": true,
+	"document": true, "-moz-document": true, "scope": true,
+}
+
+func scopeCSSBlock(css, scope string) string {
 	var out strings.Builder
 	i := 0
 	for i < len(css) {
-		br := strings.IndexByte(css[i:], '{')
-		if br < 0 {
-			out.WriteString(css[i:])
+		// Skip whitespace and comments between rules.
+		for i < len(css) && isSpace(css[i]) {
+			i++
+		}
+		if strings.HasPrefix(css[i:], "/*") {
+			end := strings.Index(css[i+2:], "*/")
+			if end < 0 {
+				break
+			}
+			i += 2 + end + 2
+			continue
+		}
+		if i >= len(css) {
 			break
 		}
-		sel := strings.TrimSpace(css[i : i+br])
-		rest := css[i+br+1:]
-		end := strings.IndexByte(rest, '}')
-		if end < 0 {
-			end = len(rest)
-		}
-		body := strings.TrimSpace(rest[:end])
-		if sel != "" {
-			parts := strings.Split(sel, ",")
-			for j, p := range parts {
-				p = strings.TrimSpace(p)
-				switch {
-				case p == "" || strings.HasPrefix(p, "@"):
-				case strings.Contains(p, ":global("):
-					p = stripGlobal(p)
-				default:
-					p = "." + scope + " " + p
-				}
-				parts[j] = p
+		// Prelude: up to '{' or (for block-less at-rules) ';'.
+		j := i
+		for j < len(css) && css[j] != '{' && css[j] != ';' && css[j] != '}' {
+			if css[j] == '"' || css[j] == '\'' {
+				j = skipCSSString(css, j)
+				continue
 			}
-			out.WriteString(strings.Join(parts, ", "))
-			out.WriteString(" { " + body + " }\n")
+			j++
 		}
-		i = i + br + 1 + end + 1
+		prelude := strings.TrimSpace(css[i:j])
+		if j >= len(css) {
+			if prelude != "" {
+				out.WriteString(prelude + "\n")
+			}
+			break
+		}
+		if css[j] == ';' || css[j] == '}' {
+			// `@import url(x);` / `@charset …;`, or a stray token.
+			if prelude != "" {
+				out.WriteString(prelude + ";\n")
+			}
+			i = j + 1
+			continue
+		}
+		end := matchCSSBrace(css, j)
+		body := css[j+1 : end]
+		next := end + 1
+		if next > len(css) {
+			next = len(css)
+		}
+		switch {
+		case strings.HasPrefix(prelude, "@"):
+			name := strings.ToLower(strings.TrimPrefix(strings.Fields(prelude)[0], "@"))
+			if cssGroupAtRules[name] {
+				out.WriteString(prelude + " {\n" + scopeCSSBlock(body, scope) + "}\n")
+			} else {
+				out.WriteString(prelude + " { " + strings.TrimSpace(body) + " }\n")
+			}
+		case prelude != "":
+			out.WriteString(scopeSelectors(prelude, scope))
+			out.WriteString(" { " + strings.TrimSpace(body) + " }\n")
+		}
+		i = next
 	}
 	return out.String()
+}
+
+// scopeSelectors prefixes every selector of a comma list with the scope class
+// (commas nested in :is(…)/:not(…) do not split the list).
+func scopeSelectors(sel, scope string) string {
+	var parts []string
+	depth, start := 0, 0
+	for k := 0; k < len(sel); k++ {
+		switch sel[k] {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+		case ',':
+			if depth == 0 {
+				parts = append(parts, sel[start:k])
+				start = k + 1
+			}
+		}
+	}
+	parts = append(parts, sel[start:])
+	for j, p := range parts {
+		p = strings.TrimSpace(p)
+		switch {
+		case p == "":
+		case strings.Contains(p, ":global("):
+			p = stripGlobal(p)
+		default:
+			p = "." + scope + " " + p
+		}
+		parts[j] = p
+	}
+	return strings.Join(parts, ", ")
+}
+
+// matchCSSBrace returns the index of the '}' closing the '{' at open (or
+// len(css) when unterminated), skipping strings and comments.
+func matchCSSBrace(css string, open int) int {
+	depth := 0
+	for k := open; k < len(css); k++ {
+		switch {
+		case css[k] == '"' || css[k] == '\'':
+			k = skipCSSString(css, k) - 1
+		case strings.HasPrefix(css[k:], "/*"):
+			end := strings.Index(css[k+2:], "*/")
+			if end < 0 {
+				return len(css)
+			}
+			k += 2 + end + 1
+		case css[k] == '{':
+			depth++
+		case css[k] == '}':
+			depth--
+			if depth == 0 {
+				return k
+			}
+		}
+	}
+	return len(css)
+}
+
+// skipCSSString returns the index just past the quoted string starting at k.
+func skipCSSString(css string, k int) int {
+	q := css[k]
+	for m := k + 1; m < len(css); m++ {
+		if css[m] == '\\' {
+			m++
+			continue
+		}
+		if css[m] == q {
+			return m + 1
+		}
+	}
+	return len(css)
+}
+
+// escapeInlineScript makes text safe to place inside an inline <script>
+// element: `</` (which would let `</script>` end the element early) becomes
+// `<\/`, and `<!--` becomes `<\!--`. Both are identical inside JS string,
+// template and regex literals, so the program's meaning is unchanged.
+func escapeInlineScript(js string) string {
+	js = strings.ReplaceAll(js, "</", `<\/`)
+	return strings.ReplaceAll(js, "<!--", `<\!--`)
 }
 
 var globalRE = regexp.MustCompile(`:global\(([^)]*)\)`)

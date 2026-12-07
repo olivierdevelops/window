@@ -48,7 +48,53 @@
         iter.forEach(function (e) { run.add(e); });
       }
     }
+    if (batchDepth > 0) {
+      run.forEach(function (e) { pending.add(e); });
+      return;
+    }
     run.forEach(function (e) { e.run(); });
+  }
+
+  // Batching: array mutators (pop/shift/splice/…) make several writes; the
+  // effects they trigger run once, after the array has settled, so no effect
+  // sees a stale length or a hole mid-mutation.
+  var batchDepth = 0;
+  var pending = new Set();
+
+  function batch(fn) {
+    batchDepth++;
+    try {
+      return fn();
+    } finally {
+      batchDepth--;
+      if (batchDepth === 0) flush();
+    }
+  }
+
+  function flush() {
+    while (pending.size) {
+      var run = Array.from(pending);
+      pending.clear();
+      for (var i = 0; i < run.length; i++) run[i].run();
+    }
+  }
+
+  var ARRAY_MUTATORS = {
+    push: 1, pop: 1, shift: 1, unshift: 1, splice: 1,
+    sort: 1, reverse: 1, fill: 1, copyWithin: 1,
+  };
+  var batchedMethods = new WeakMap(); // native method -> batched wrapper
+
+  function batchedMethod(fn) {
+    var w = batchedMethods.get(fn);
+    if (!w) {
+      w = function () {
+        var self = this, args = arguments;
+        return batch(function () { return fn.apply(self, args); });
+      };
+      batchedMethods.set(fn, w);
+    }
+    return w;
   }
 
   function isObject(v) {
@@ -65,6 +111,10 @@
         if (k === "__isReactive") return true;
         var res = Reflect.get(t, k, r);
         if (typeof k === "symbol") return res;
+        if (Array.isArray(t) && typeof res === "function" && ARRAY_MUTATORS[k] === 1 &&
+            res === Array.prototype[k]) {
+          return batchedMethod(res);
+        }
         track(t, k === "length" ? "length" : k);
         return reactive(res);
       },
@@ -93,6 +143,16 @@
         }
         return ok;
       },
+      // Object.keys / for…in / `k in obj` are tracked, so views over the
+      // key set update when keys are added or deleted.
+      ownKeys: function (t) {
+        track(t, ITER);
+        return Reflect.ownKeys(t);
+      },
+      has: function (t, k) {
+        if (typeof k !== "symbol") track(t, k);
+        return Reflect.has(t, k);
+      },
     });
     proxyMap.set(obj, p);
     rawMap.set(p, obj);
@@ -104,7 +164,10 @@
       deps: [],
       active: true,
       run: function () {
-        if (!e.active) return fn();
+        // A disposed effect never runs again: it may already be queued by a
+        // trigger that also tore down its region (e.g. {#if user}{{user.name}}
+        // after user = null).
+        if (!e.active) return;
         cleanup(e);
         var prevE = activeEffect;
         activeEffect = e;
@@ -135,12 +198,21 @@
     }
   }
 
+  // Disposing an effect also disposes the scopes it owns (onDispose), so a
+  // nested {#if}/{#for} dies with the region that contains it.
   function disposeScope(scope) {
-    for (var i = 0; i < scope.length; i++) {
-      scope[i].active = false;
-      cleanup(scope[i]);
-    }
+    var list = scope.slice();
     scope.length = 0;
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      e.active = false;
+      cleanup(e);
+      if (e.onDispose) {
+        var d = e.onDispose;
+        e.onDispose = null;
+        d();
+      }
+    }
   }
 
   // ── Formatting ─────────────────────────────────────────────────────────────
@@ -221,33 +293,72 @@
     });
   }
 
+  // A fragment returned by region/when/each empties when inserted, but its
+  // nodes keep changing; __capyxNodes() lists the nodes it currently owns, so
+  // an enclosing region can move or remove all of them (nested {#if}/{#for}).
+  function nodesOf(n) {
+    if (!n || !n.__capyxNodes) return [n];
+    var out = [];
+    var list = n.__capyxNodes();
+    for (var i = 0; i < list.length; i++) out.push.apply(out, nodesOf(list[i]));
+    return out;
+  }
+
+  // insert n before ref; returns what to remember for a later detach().
+  function placeBefore(n, ref) {
+    var parent = ref.parentNode;
+    if (n.__capyxNodes) {
+      var ns = nodesOf(n);
+      for (var i = 0; i < ns.length; i++) parent.insertBefore(ns[i], ref);
+      return n;
+    }
+    if (n.nodeType === 11 || n.kind === "fragment") {
+      // a plain fragment: remember its children before they move
+      var kids = Array.prototype.slice.call(n.childNodes);
+      parent.insertBefore(n, ref);
+      var holder = { __capyxNodes: function () { return kids; } };
+      return holder;
+    }
+    parent.insertBefore(n, ref);
+    return n;
+  }
+
+  function detach(n) {
+    var ns = nodesOf(n);
+    for (var i = 0; i < ns.length; i++) {
+      if (ns[i] && ns[i].parentNode) ns[i].parentNode.removeChild(ns[i]);
+    }
+  }
+
   // anchored dynamic region: render() returns Node | Node[] | null and is
   // re-run when its tracked deps change. Inner bindings own their own effects.
-  function region(render) {
+  // onDispose (optional) runs when the region itself is disposed.
+  function region(render, onDispose) {
     var frag = document.createDocumentFragment();
     var end = document.createComment("");
     frag.appendChild(end);
     var current = [];
     var scope = [];
-    effect(function () {
+    var e = effect(function () {
+      // a fresh scope per render; the previous render's inner effects die
+      var prev = scope;
+      scope = [];
+      disposeScope(prev);
       var produced = runInScope(scope, render);
-      for (var i = 0; i < current.length; i++) {
-        if (current[i].parentNode) current[i].parentNode.removeChild(current[i]);
-      }
-      // a fresh scope per render so the previous render's inner effects die
-      var fresh = [];
-      for (var j = 0; j < scope.length; j++) fresh.push(scope[j]);
+      for (var i = 0; i < current.length; i++) detach(current[i]);
       current = [];
       if (produced) {
         var nodes = Array.isArray(produced) ? produced : [produced];
         for (var k = 0; k < nodes.length; k++) {
-          if (nodes[k]) {
-            end.parentNode.insertBefore(nodes[k], end);
-            current.push(nodes[k]);
-          }
+          if (nodes[k]) current.push(placeBefore(nodes[k], end));
         }
       }
     });
+    e.onDispose = function () {
+      disposeScope(scope);
+      if (onDispose) onDispose();
+    };
+    frag.__capyxNodes = function () { return current.concat([end]); };
     return frag;
   }
 
@@ -266,58 +377,127 @@
       var node = build ? runInScope(lastScope, build) : null;
       lastScope.__node = node;
       return node;
+    }, function () {
+      disposeScope(lastScope);
+      lastScope = [];
+      lastKey = undefined;
     });
+  }
+
+  // Does builder(item, index) read its index parameter? Compiled loops name it
+  // `$i`. Rows of a builder that never reads it are kept when they move.
+  function readsIndex(builder) {
+    if (builder.length < 2) return false;
+    try {
+      var src = Function.prototype.toString.call(builder);
+      var open = src.indexOf("("), close = src.indexOf(")");
+      if (open < 0 || close < open) return true;
+      var name = (src.slice(open + 1, close).split(",")[1] || "").replace(/=.*$/, "").trim();
+      if (!name) return false;
+      var esc = name.replace(/[$]/g, "\\$");
+      return new RegExp("(^|[^\\w$])" + esc + "(?![\\w$])").test(src.slice(close + 1));
+    } catch (err) {
+      return true;
+    }
   }
 
   // each: keyed list. The control effect tracks only the list structure; each
   // item's bindings track that item's fields, so mutating one item updates only
-  // its own nodes.
+  // its own nodes. Repeated keys (e.g. duplicate primitive values) get one row
+  // per occurrence. A row whose builder reads its index ($i) is rebuilt when
+  // its position changes, so $i is always the row's current index.
   function each(getList, keyOf, builder, emptyBuilder) {
     var frag = document.createDocumentFragment();
     var end = document.createComment("");
     frag.appendChild(end);
-    var cache = new Map(); // key -> {node, scope}
+    var cache = new Map(); // row key -> {node, scope, idx}
+    var occTokens = new Map(); // key -> [token for 2nd, 3rd, … occurrence]
     var emptyEntry = null;
-    effect(function () {
+    var order = []; // entries in display order, for __capyxNodes
+    var usesIndex = readsIndex(builder);
+
+    function rowKey(key, n) {
+      if (n === 0) return key;
+      var arr = occTokens.get(key);
+      if (!arr) {
+        arr = [];
+        occTokens.set(key, arr);
+      }
+      if (!arr[n]) arr[n] = { key: key, occurrence: n };
+      return arr[n];
+    }
+
+    function drop(entry) {
+      if (entry.node) detach(entry.node);
+      disposeScope(entry.scope);
+    }
+
+    var e = effect(function () {
       var list = getList() || [];
       var len = list.length;
       var seen = new Set();
-      var anchor = end;
+      var counts = new Map();
+      order = [];
       // Insert in order (insertBefore on an existing node moves it).
       for (var i = 0; i < len; i++) {
         var item = list[i];
-        var key = keyOf ? keyOf(item, i) : i;
+        var base = keyOf ? keyOf(item, i) : i;
+        var n = counts.get(base) || 0;
+        counts.set(base, n + 1);
+        var key = rowKey(base, n);
         seen.add(key);
         var entry = cache.get(key);
+        if (entry && usesIndex && entry.idx !== i) {
+          drop(entry);
+          entry = null;
+        }
         if (!entry) {
           var scope = [];
           var node = runInScope(scope, (function (it, idx) {
             return function () { return builder(it, idx); };
           })(item, i));
-          entry = { node: node, scope: scope };
+          entry = { node: node, scope: scope, idx: i };
           cache.set(key, entry);
         }
-        end.parentNode.insertBefore(entry.node, end);
+        entry.idx = i;
+        if (entry.node) entry.node = placeBefore(entry.node, end);
+        order.push(entry);
       }
       cache.forEach(function (entry, key) {
         if (!seen.has(key)) {
-          if (entry.node.parentNode) entry.node.parentNode.removeChild(entry.node);
-          disposeScope(entry.scope);
+          drop(entry);
           cache.delete(key);
         }
+      });
+      occTokens.forEach(function (arr, key) {
+        var n = counts.get(key) || 0;
+        if (n <= 1) occTokens.delete(key);
+        else arr.length = n;
       });
       if (len === 0 && emptyBuilder) {
         if (!emptyEntry) {
           var es = [];
           emptyEntry = { node: runInScope(es, emptyBuilder), scope: es };
         }
-        end.parentNode.insertBefore(emptyEntry.node, end);
+        if (emptyEntry.node) emptyEntry.node = placeBefore(emptyEntry.node, end);
       } else if (emptyEntry) {
-        if (emptyEntry.node.parentNode) emptyEntry.node.parentNode.removeChild(emptyEntry.node);
-        disposeScope(emptyEntry.scope);
+        drop(emptyEntry);
         emptyEntry = null;
       }
     });
+    e.onDispose = function () {
+      cache.forEach(function (entry) { disposeScope(entry.scope); });
+      cache.clear();
+      if (emptyEntry) disposeScope(emptyEntry.scope);
+      emptyEntry = null;
+    };
+    frag.__capyxNodes = function () {
+      var out = [];
+      for (var i = 0; i < order.length; i++) if (order[i].node) out.push(order[i].node);
+      if (emptyEntry && emptyEntry.node) out.push(emptyEntry.node);
+      out.push(end);
+      return out;
+    };
     return frag;
   }
 
@@ -364,6 +544,7 @@
   global.CAPYX = {
     reactive: reactive,
     effect: effect,
+    batch: batch,
     el: el,
     text: text,
     staticText: staticText,

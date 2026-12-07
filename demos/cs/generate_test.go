@@ -7,21 +7,22 @@ package csdemos_test
 // (pure Go, no CGo/webview), so it runs fast in CI.
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/olivierdevelops/capy"
+	rustbind "github.com/olivierdevelops/capy/rust/gobind"
 )
 
-func loadLib(t *testing.T) *capy.Library {
+func loadLib(t *testing.T) *rustbind.Library {
 	t.Helper()
 	src, err := os.ReadFile(filepath.Join("..", "..", "assets", "capyscript.capy"))
 	if err != nil {
 		t.Fatalf("read capyscript.capy: %v", err)
 	}
-	lib, err := capy.NewLibrary(string(src))
+	lib, err := newCapyLibrary(t, string(src))
 	if err != nil {
 		t.Fatalf("compile capyscript.capy: %v", err)
 	}
@@ -46,7 +47,7 @@ func TestCapyScriptDemosGenerate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			primary, files, err := lib.RunMulti(string(b))
+			primary, files, err := lib.RunMulti(context.Background(), string(b))
 			if err != nil {
 				t.Fatalf("%s did not compile: %v", src, err)
 			}
@@ -68,7 +69,20 @@ func TestCapyScriptRejectsUnclosedBlock(t *testing.T) {
 	bad := `fn broken(n)
     return n
 `
-	if _, _, err := lib.RunMulti(bad); err == nil {
+	if _, _, err := lib.RunMulti(context.Background(), bad); err == nil {
 		t.Fatal("expected a transpile error for an unclosed fn block, got none")
 	}
+}
+
+// newCapyLibrary compiles a Capy library on the Rust engine (WebAssembly on
+// wazero, no cgo), without importing infra and its webview dependency.
+func newCapyLibrary(t *testing.T, src string) (*rustbind.Library, error) {
+	t.Helper()
+	ctx := context.Background()
+	rt, err := rustbind.NewRuntime(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t.Cleanup(func() { rt.Close(ctx) })
+	return rt.NewLibrary(ctx, src)
 }

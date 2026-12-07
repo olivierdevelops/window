@@ -8,18 +8,22 @@ import (
 	"strings"
 )
 
-// GetRunScriptCMD builds an exec.Cmd to run the given script string.
+// GetRunScriptCMD builds an exec.Cmd to run the given script string. The
+// command starts in its own process group (Unix) so StopProcessTree can stop
+// everything the script spawned, e.g. the server under `npm run dev`.
 func GetRunScriptCMD(script string, runcmd *string) *exec.Cmd {
-	if runcmd != nil && *runcmd != "" {
+	var cmd *exec.Cmd
+	switch {
+	case runcmd != nil && *runcmd != "":
 		parts := strings.Fields(*runcmd + " " + script)
-		return exec.Command(parts[0], parts[1:]...)
-	}
-	switch runtime.GOOS {
-	case "windows":
-		return exec.Command("cmd.exe", "/C", script)
+		cmd = exec.Command(parts[0], parts[1:]...)
+	case runtime.GOOS == "windows":
+		cmd = exec.Command("cmd.exe", "/C", script)
 	default:
-		return exec.Command("sh", "-c", script)
+		cmd = exec.Command("sh", "-c", script)
 	}
+	setOwnProcessGroup(cmd)
+	return cmd
 }
 
 // WriterWrapper prefixes each write with a tag for log identification.

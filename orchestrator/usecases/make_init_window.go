@@ -13,6 +13,8 @@ import (
 // MakeInitWindow returns a function that binds logFromJS, injects backend.js,
 // binds requested native features, and starts the backend subprocess if configured.
 func MakeInitWindow(win features.Windowing, bridge features.BackendBridge) func(features.WindowHandle, *domain.AppConfig) error {
+	wireWindowEvents := MakeWireWindowEvents(win, CloseAnswerTimeout)
+
 	return func(h features.WindowHandle, cfg *domain.AppConfig) error {
 		if err := win.Bind(h, "logFromJS", func(level, msg string) {
 			log.Println("[js]\t", level+": "+msg)
@@ -32,11 +34,30 @@ func MakeInitWindow(win features.Windowing, bridge features.BackendBridge) func(
 				lib))
 		}
 
+		// closeNow closes the window without asking; nil unless window_events is on.
+		var closeNow func()
+		if cfg.WindowEvents {
+			sink := orchfeatures.MakeBackendEventSink(bridge)
+			if cfg.RunBackendScript == "" {
+				pageSink, err := orchfeatures.MakePageEventSink(win, h)
+				if err != nil {
+					return err
+				}
+				sink = pageSink
+			}
+			var err error
+			if closeNow, err = wireWindowEvents(h, domain.MainWindowID, sink); err != nil {
+				return err
+			}
+		}
+
 		if cfg.RunBackendScript == "" {
 			// No subprocess backend: serve BACKEND.call() from in-process Go
 			// handlers — minimal management, one binary, no socket.
 			reg := infra.BuiltinHandlers()
-			return win.Bind(h, "__CALL_BACKEND", func(functionName string, data map[string]any) map[string]any {
+			// The third argument (the page's reply event id) is unused here:
+			// the result is returned directly.
+			return win.Bind(h, "__CALL_BACKEND", func(functionName string, data map[string]any, _ string) map[string]any {
 				result, err := reg.Dispatch(functionName, data)
 				if err != nil {
 					return map[string]any{"err": err.Error()}
@@ -46,6 +67,19 @@ func MakeInitWindow(win features.Windowing, bridge features.BackendBridge) func(
 		}
 
 		bridge.OnServerPush(func(msg *domain.Message) {
+			if msg.Type == "close" {
+				if closeNow == nil {
+					log.Println(`[backend] {"type":"close"} ignored: window_events is off`)
+					return
+				}
+				closeNow()
+				return
+			}
+			// {"type":"eval"} pushes run their code in the page (API-2026-0001).
+			if msg.Type == "eval" {
+				win.Eval(h, msg.Code)
+				return
+			}
 			win.SendEvent(h, msg.Function, msg.Data)
 		})
 
@@ -53,15 +87,20 @@ func MakeInitWindow(win features.Windowing, bridge features.BackendBridge) func(
 			return err
 		}
 
-		return win.Bind(h, "__CALL_BACKEND", func(functionName string, data map[string]any) map[string]any {
-			var eventID string
-			id, err := bridge.HandleRequest(functionName, data, func(msg *domain.Message) {
-				win.SendEvent(h, eventID, msg.Data)
-			})
-			if err != nil {
+		// The page picks the reply event id and listens on it before calling,
+		// so replies that arrive before this binding returns are not lost and
+		// no shared variable is written after the request is sent.
+		return win.Bind(h, "__CALL_BACKEND", func(functionName string, data map[string]any, eventID string) map[string]any {
+			if eventID == "" {
+				return map[string]any{"err": "__CALL_BACKEND: missing reply event id"}
+			}
+			if _, err := bridge.HandleRequest(functionName, data, func(msg *domain.Message) {
+				// The whole envelope is the detail: backend.js reads data,
+				// done, err, type and code from it.
+				win.SendEvent(h, eventID, msg)
+			}); err != nil {
 				return map[string]any{"err": err.Error()}
 			}
-			eventID = fmt.Sprintf("backend:result:%s", id)
 			return map[string]any{"eventId": eventID}
 		})
 	}

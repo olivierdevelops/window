@@ -11,17 +11,21 @@ import (
 
 // MakeRunWASMMode returns a function that runs a WASM binary as the backend.
 // The WASM module receives __CALL_BACKEND calls instead of a subprocess socket.
-func MakeRunWASMMode(win features.Windowing, srv features.StaticServer) func(*domain.AppConfig) {
+func MakeRunWASMMode(win features.Windowing, srv features.StaticServer, cleanup Cleanup) func(*domain.AppConfig) {
 	return func(cfg *domain.AppConfig) {
+		defer cleanup.Run()
+
 		rt, err := wasm.Load(cfg.WASMBackend)
 		if err != nil {
-			log.Fatal("load wasm:", err)
+			fatal(cleanup, "load wasm:", err)
+			return
 		}
-		defer rt.Close()
+		cleanup.Add(func() { rt.Close() })
 
 		port, err := srv.ResolvePort()
 		if err != nil {
-			log.Fatal(err)
+			fatal(cleanup, err)
+			return
 		}
 		addr := fmt.Sprintf(":%d", port)
 
@@ -32,23 +36,22 @@ func MakeRunWASMMode(win features.Windowing, srv features.StaticServer) func(*do
 			Files:     cfg.Files,
 		})
 
-		var h features.WindowHandle
-		srv.Listen(addr, infra.LogMiddleware(mux), func() {
-			if h != nil {
-				win.Destroy(h)
-			}
-		})
+		slot := &windowSlot{}
+		srv.Listen(addr, infra.LogMiddleware(mux), onServerFail(win, slot, cleanup, addr))
 
-		h, err = win.New(cfg.Title, cfg.Size, cfg.DebugMode)
+		h, err := win.New(cfg.Title, cfg.Size, cfg.DebugMode)
 		if err != nil {
-			log.Fatal(err)
+			fatal(cleanup, err)
+			return
 		}
+		slot.set(h)
 		defer win.Destroy(h)
 
 		if err := win.Bind(h, "logFromJS", func(level, msg string) {
 			log.Println("[js]\t", level+": "+msg)
 		}); err != nil {
-			log.Fatal(err)
+			fatal(cleanup, err)
+			return
 		}
 
 		if err := win.Bind(h, "__CALL_BACKEND", func(functionName string, data map[string]any) map[string]any {
@@ -58,7 +61,8 @@ func MakeRunWASMMode(win features.Windowing, srv features.StaticServer) func(*do
 			}
 			return map[string]any{"result": result}
 		}); err != nil {
-			log.Fatal(err)
+			fatal(cleanup, err)
+			return
 		}
 
 		win.Init(h, string(wasmBackendJS))
