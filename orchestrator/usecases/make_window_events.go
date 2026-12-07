@@ -20,6 +20,12 @@ const CloseAnswerTimeout = 5 * time.Second
 //	  +--closeNow()--> closing --> native close
 type closeState int
 
+// closeRequest is one outstanding window:close_requested question.
+type closeRequest struct {
+	done   bool   // decided: answered, timed out, or closed without asking
+	forget func() // drops the request at the sink; nil once called
+}
+
 const (
 	stateOpen closeState = iota
 	stateAsking
@@ -35,6 +41,25 @@ func MakeWireWindowEvents(win features.Windowing, timeout time.Duration) func(h 
 		var mu sync.Mutex
 		state := stateOpen
 		round := 0 // identifies the current close request; late answers are ignored
+		// pending is the outstanding close request, nil when none.
+		var pending *closeRequest
+
+		// endRequest marks req decided and tells the sink to forget it, so a
+		// late reply is rejected instead of reporting success (F23). Calling
+		// forget for a request the sink already answered is a no-op.
+		endRequest := func(req *closeRequest) {
+			mu.Lock()
+			req.done = true
+			forget := req.forget
+			req.forget = nil
+			if pending == req {
+				pending = nil
+			}
+			mu.Unlock()
+			if forget != nil {
+				forget()
+			}
+		}
 
 		closeNow := func() {
 			mu.Lock()
@@ -43,7 +68,11 @@ func MakeWireWindowEvents(win features.Windowing, timeout time.Duration) func(h 
 				return
 			}
 			state = stateClosing
+			req := pending
 			mu.Unlock()
+			if req != nil {
+				endRequest(req) // closing without (or after) the answer
+			}
 			sink.Notify(domain.EventWindowClosed, windowID, nil)
 			win.Close(h)
 		}
@@ -57,6 +86,8 @@ func MakeWireWindowEvents(win features.Windowing, timeout time.Duration) func(h 
 			state = stateAsking
 			round++
 			mine := round
+			req := &closeRequest{}
+			pending = req
 			mu.Unlock()
 
 			decide := func(cancel bool) {
@@ -68,13 +99,26 @@ func MakeWireWindowEvents(win features.Windowing, timeout time.Duration) func(h 
 				if cancel {
 					state = stateOpen
 					mu.Unlock()
+					endRequest(req)
 					return
 				}
 				mu.Unlock()
-				closeNow()
+				closeNow() // ends req
 			}
 			time.AfterFunc(timeout, func() { decide(false) })
-			sink.AskClose(windowID, decide)
+			forget := sink.AskClose(windowID, decide)
+
+			mu.Lock()
+			if req.done {
+				// Decided before AskClose returned (e.g. send failed).
+				mu.Unlock()
+				if forget != nil {
+					forget()
+				}
+				return
+			}
+			req.forget = forget
+			mu.Unlock()
 		}
 
 		if err := win.InterceptClose(h, onRequest); err != nil {

@@ -102,10 +102,7 @@ const trustScript = `(function() {
 func MakeWindowing() features.Windowing {
 	return features.Windowing{
 		New: func(title string, size *domain.WindowSize, debug bool) (features.WindowHandle, error) {
-			w, h := 800, 800
-			if size != nil {
-				w, h = size.Width, size.Height
-			}
+			w, h := windowDimensions(size)
 			handle := infra.NewWebviewHandle(title, w, h, debug)
 			// Inject trust script on every page load.
 			handle.WV.Init(trustScript)

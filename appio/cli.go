@@ -46,20 +46,20 @@ func ParseCLI() *domain.AppConfig {
 		} else {
 			dir, err = os.Getwd()
 			if err != nil {
-				log.Fatal(err)
+				fatal(err)
 			}
 		}
 		if err := os.MkdirAll(dir, 0755); err != nil {
-			log.Fatal(err)
+			fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, "window.yaml"), assets.WindowDefaultYAML, 0666); err != nil {
-			log.Fatal(err)
+			fatal(err)
 		}
 		if err := os.MkdirAll(filepath.Join(dir, "static"), 0755); err != nil {
-			log.Fatal(err)
+			fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, "static", "index.html"), assets.IndexHTML, 0666); err != nil {
-			log.Fatal(err)
+			fatal(err)
 		}
 		return nil
 
@@ -69,7 +69,7 @@ func ParseCLI() *domain.AppConfig {
 			cfg = os.Args[2]
 		}
 		if err := infra.BuildMacApp(cfg); err != nil {
-			log.Fatal(err)
+			fatal(err)
 		}
 		return nil
 
@@ -82,14 +82,14 @@ func ParseCLI() *domain.AppConfig {
 		// Explicitly transpile a .window source and run it. The bare form
 		// `window app.window` (handled below by extension) does the same.
 		if len(os.Args) <= 2 {
-			log.Fatal("usage: window <app.window>")
+			fatal("usage: window <app.window>")
 		}
 		if os.Getenv("DEBUG") != "1" {
 			log.SetOutput(&noLog{})
 		}
 		cfg, err := loadWindowLang(os.Args[2])
 		if err != nil {
-			log.Fatal(err)
+			fatal(err)
 		}
 		return cfg
 	}
@@ -123,7 +123,7 @@ func ParseCLI() *domain.AppConfig {
 	}
 
 	if err != nil {
-		log.Fatal(err)
+		fatal(err)
 	}
 	return cfg
 }
@@ -228,7 +228,7 @@ func handleTestCommand(args []string) *domain.AppConfig {
 		}
 	}
 	if path == "" {
-		log.Fatal("usage: window test <suite.capytest>  |  window test --ui <app.capyx>")
+		fatal("usage: window test <suite.capytest>  |  window test --ui <app.capyx>")
 	}
 	if os.Getenv("DEBUG") != "1" {
 		log.SetOutput(&noLog{})
@@ -236,7 +236,7 @@ func handleTestCommand(args []string) *domain.AppConfig {
 	if ui {
 		cfg, err := loadCapyxBench(path)
 		if err != nil {
-			log.Fatal(err)
+			fatal(err)
 		}
 		return cfg
 	}
@@ -268,27 +268,27 @@ func loadCapyxBench(scriptPath string) (*domain.AppConfig, error) {
 func runCapyTestSuite(testPath string) {
 	src, err := os.ReadFile(testPath)
 	if err != nil {
-		log.Fatal(err)
+		fatal(err)
 	}
 	suite, err := infra.ParseCapyTest(string(src))
 	if err != nil {
-		log.Fatalf("%s: %v", testPath, err)
+		fatalf("%s: %v", testPath, err)
 	}
 	capyxPath := suite.Use
 	if capyxPath == "" {
-		log.Fatalf("%s: suite has no `use <app.capyx>`", testPath)
+		fatalf("%s: suite has no `use <app.capyx>`", testPath)
 	}
 	if !filepath.IsAbs(capyxPath) {
 		capyxPath = filepath.Join(filepath.Dir(testPath), capyxPath)
 	}
 	capyxSrc, err := os.ReadFile(capyxPath)
 	if err != nil {
-		log.Fatalf("read app under test %s: %v", capyxPath, err)
+		fatalf("read app under test %s: %v", capyxPath, err)
 	}
 	res, err := infra.RunCapyTest(suite, string(capyxSrc),
 		string(assets.CapyxRuntimeJS), string(assets.CapyxTestkitJS), string(assets.CapyxDOMShimJS))
 	if err != nil {
-		log.Fatal(err)
+		fatal(err)
 	}
 	printSuiteResult(res)
 	if res.Failed > 0 {
@@ -380,6 +380,20 @@ func sanitizeLabel(label string) string {
 		return "app"
 	}
 	return base
+}
+
+// fatal reports an error on stderr and exits 1. Unlike log.Fatal it is never
+// hidden by the silenced log output (noLog), so a failing command always says
+// why (PROP-2026-0003 F18). Info logs (log.Print*) stay hidden unless DEBUG=1.
+func fatal(v ...any) {
+	fmt.Fprintln(os.Stderr, append([]any{"window:"}, v...)...)
+	os.Exit(1)
+}
+
+// fatalf is fatal with a format string.
+func fatalf(format string, v ...any) {
+	fmt.Fprintf(os.Stderr, "window: "+format+"\n", v...)
+	os.Exit(1)
 }
 
 type noLog struct{}

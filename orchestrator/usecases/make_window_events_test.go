@@ -66,6 +66,7 @@ type fakeSink struct {
 	mu       sync.Mutex
 	notified []string
 	asks     []func(bool)
+	forgets  int
 	asked    chan struct{}
 }
 
@@ -78,11 +79,16 @@ func (s *fakeSink) sink() features.WindowEventSink {
 			defer s.mu.Unlock()
 			s.notified = append(s.notified, name+"@"+windowID)
 		},
-		AskClose: func(_ string, answer func(bool)) {
+		AskClose: func(_ string, answer func(bool)) func() {
 			s.mu.Lock()
 			s.asks = append(s.asks, answer)
 			s.mu.Unlock()
 			s.asked <- struct{}{}
+			return func() {
+				s.mu.Lock()
+				s.forgets++
+				s.mu.Unlock()
+			}
 		},
 	}
 }
@@ -91,6 +97,12 @@ func (s *fakeSink) askCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.asks)
+}
+
+func (s *fakeSink) forgetCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.forgets
 }
 
 func (s *fakeSink) answer(i int, cancel bool) {
@@ -199,6 +211,31 @@ func TestWireWindowEvents_TimeoutAndRepeatedClicks(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if w.closeCount() != 1 || s.askCount() != 1 {
 		t.Errorf("closes=%d asks=%d, want 1 and 1", w.closeCount(), s.askCount())
+	}
+}
+
+// vhco:test window_events.close -- a request decided by the timeout is forgotten at the sink (F23, T-B23)
+func TestWireWindowEvents_TimeoutForgetsRequest(t *testing.T) {
+	w, s, _ := wireForTest(t, 20*time.Millisecond)
+	w.onRequest()
+	waitClosed(t, w)
+	if s.forgetCount() != 1 {
+		t.Errorf("forgets = %d, want 1", s.forgetCount())
+	}
+}
+
+// vhco:test window_events.close -- closeNow while a request is pending forgets it at the sink (F23, T-B23)
+func TestWireWindowEvents_CloseNowForgetsPending(t *testing.T) {
+	w, s, closeNow := wireForTest(t, time.Second)
+	w.onRequest()
+	closeNow()
+	waitClosed(t, w)
+	if s.forgetCount() != 1 {
+		t.Errorf("forgets = %d, want 1", s.forgetCount())
+	}
+	s.answer(0, true) // late: ignored
+	if w.closeCount() != 1 {
+		t.Errorf("closes = %d, want 1", w.closeCount())
 	}
 }
 

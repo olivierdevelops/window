@@ -41,7 +41,7 @@ func (ce *controlEvents) sink() features.WindowEventSink {
 				log.Println("[controlled] event", name, "not sent:", err)
 			}
 		},
-		AskClose: func(windowID string, answer func(cancel bool)) {
+		AskClose: func(windowID string, answer func(cancel bool)) func() {
 			ce.mu.Lock()
 			ce.nextID++
 			id := fmt.Sprintf("evt%d", ce.nextID)
@@ -60,8 +60,17 @@ func (ce *controlEvents) sink() features.WindowEventSink {
 				ce.mu.Unlock()
 				answer(false)
 			}
+			return func() { ce.forget(id) }
 		},
 	}
+}
+
+// forget drops a close request decided without the controller (timeout or
+// close), so a late close_reply gets "unknown close request" (F23).
+func (ce *controlEvents) forget(id string) {
+	ce.mu.Lock()
+	delete(ce.pending, id)
+	ce.mu.Unlock()
 }
 
 // reply answers a pending close request. It reports false for an unknown id.

@@ -7,6 +7,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"sync/atomic"
 	"webview_gui/domain"
 	"webview_gui/features"
 	"webview_gui/infra"
@@ -14,26 +15,32 @@ import (
 
 // MakeRunProxyMode returns a function that runs the app in proxy mode:
 // forwards requests to a target URL (optionally starting a subprocess first).
-func MakeRunProxyMode(win features.Windowing, srv features.StaticServer, initWindow func(features.WindowHandle, *domain.AppConfig) error) func(*domain.AppConfig) {
+// When the window's Run returns, the proxy command is stopped with its whole
+// process tree and cleanup (which closes the backend bridge) runs.
+func MakeRunProxyMode(win features.Windowing, srv features.StaticServer, initWindow func(features.WindowHandle, *domain.AppConfig) error, cleanup Cleanup) func(*domain.AppConfig) {
 	return func(cfg *domain.AppConfig) {
 		if cfg.ProxyTarget == "" {
 			if cfg.URL != "" {
-				MakeRunURLMode(win, initWindow)(cfg)
+				MakeRunURLMode(win, initWindow, cleanup)(cfg)
 				return
 			}
-			log.Fatal("proxy mode requires proxy_target to be set")
+			fatal(cleanup, "proxy mode requires proxy_target to be set")
+			return
 		}
+		defer cleanup.Run()
 
 		expandedTarget := os.ExpandEnv(cfg.ProxyTarget)
 		target, err := url.Parse(expandedTarget)
 		if err != nil {
-			log.Fatal("invalid proxy_target:", err)
+			fatal(cleanup, "invalid proxy_target:", err)
+			return
 		}
 
 		if target.Port() == "0" || target.Port() == "" {
 			port, err := infra.GetFreePort()
 			if err != nil {
-				log.Fatal("failed to get free port:", err)
+				fatal(cleanup, "failed to get free port:", err)
+				return
 			}
 			target.Host = fmt.Sprintf("%s:%d", target.Hostname(), port)
 			os.Setenv("PORT", fmt.Sprintf("%d", port))
@@ -54,55 +61,58 @@ func MakeRunProxyMode(win features.Windowing, srv features.StaticServer, initWin
 
 		port, err := srv.ResolvePort()
 		if err != nil {
-			log.Fatal(err)
+			fatal(cleanup, err)
+			return
 		}
 		addr := fmt.Sprintf(":%d", port)
 		log.Printf("Address: http://127.0.0.1:%d → proxying to %s", port, cfg.ProxyTarget)
 
-		var h features.WindowHandle
-		srv.Listen(addr, infra.LogMiddleware(mux), func() {
-			if h != nil {
-				win.Destroy(h)
-			}
-		})
+		slot := &windowSlot{}
+		srv.Listen(addr, infra.LogMiddleware(mux), onServerFail(win, slot, cleanup, addr))
 
 		if cfg.ProxyCommand != "" {
 			cmd := infra.GetRunScriptCMD(cfg.ProxyCommand, nil)
 			cmd.Stdout = os.Stdout
 			cmd.Stderr = os.Stderr
 			if err := cmd.Start(); err != nil {
-				log.Fatal("failed to start proxy command:", err)
+				fatal(cleanup, "failed to start proxy command:", err)
+				return
 			}
-			if err := srv.WaitForServer(target.Host); err != nil {
-				cmd.Process.Kill()
-				log.Fatal(err)
-			}
-			log.Println("connected to server, opening window")
+			var stopping atomic.Bool
+			cleanup.Add(func() {
+				stopping.Store(true)
+				if err := infra.StopProcessTree(cmd, ProcessStopGrace); err != nil {
+					log.Println("stopping proxy command:", err)
+				}
+			})
 			go func() {
-				if err := cmd.Wait(); err != nil {
+				err := cmd.Wait()
+				if stopping.Load() {
+					return // we stopped it; whoever did decides the exit code
+				}
+				if err != nil {
 					log.Println("proxy command exited:", err)
 				}
-				os.Exit(0)
+				cleanup.Run()
+				exitProcess(0)
 			}()
-			h, err = win.New(cfg.Title, cfg.Size, cfg.DebugMode)
-			if err != nil {
-				log.Fatal(err)
+			if err := srv.WaitForServer(target.Host); err != nil {
+				fatal(cleanup, err)
+				return
 			}
-			defer win.Destroy(h)
-			win.Navigate(h, fmt.Sprintf("http://127.0.0.1:%d", port))
-			win.Run(h)
-			cmd.Process.Kill()
-			return
+			log.Println("connected to server, opening window")
 		}
 
-		h, err = win.New(cfg.Title, cfg.Size, cfg.DebugMode)
+		h, err := win.New(cfg.Title, cfg.Size, cfg.DebugMode)
 		if err != nil {
-			log.Fatal(err)
+			fatal(cleanup, err)
+			return
 		}
+		slot.set(h)
 		defer win.Destroy(h)
 		if err := initWindow(h, cfg); err != nil {
-			win.Destroy(h)
-			log.Fatal(err)
+			fatal(cleanup, err)
+			return
 		}
 		win.Navigate(h, fmt.Sprintf("http://127.0.0.1:%d", port))
 		win.Run(h)

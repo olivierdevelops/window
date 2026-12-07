@@ -18,7 +18,7 @@ func MakeBackendEventSink(bridge features.BackendBridge) features.WindowEventSin
 				log.Println("[window-events]", name, "not sent:", err)
 			}
 		},
-		AskClose: func(windowID string, answer func(cancel bool)) {
+		AskClose: func(windowID string, answer func(cancel bool)) func() {
 			var once sync.Once
 			_, err := bridge.HandleRequest(domain.EventWindowCloseRequested,
 				map[string]any{"window_id": windowID},
@@ -29,6 +29,11 @@ func MakeBackendEventSink(bridge features.BackendBridge) features.WindowEventSin
 				log.Println("[window-events] close request not sent:", err)
 				once.Do(func() { answer(false) })
 			}
+			// forget is a no-op: the reply callback lives in the bridge's
+			// request table, which this sink cannot reach, and a late reply
+			// gets no answer back anyway (the backend protocol has no reply to
+			// a reply). The window's state machine ignores the late answer.
+			return func() {}
 		},
 	}
 }
@@ -60,13 +65,18 @@ func MakePageEventSink(win features.Windowing, h features.WindowHandle) (feature
 
 	return features.WindowEventSink{
 		Notify: func(string, string, map[string]any) {},
-		AskClose: func(windowID string, answer func(cancel bool)) {
+		AskClose: func(windowID string, answer func(cancel bool)) func() {
 			mu.Lock()
 			next++
 			token := fmt.Sprintf("close%d", next)
 			pending[token] = answer
 			mu.Unlock()
 			win.Eval(h, fmt.Sprintf(pageCloseAskJS, token, windowID))
+			return func() {
+				mu.Lock()
+				delete(pending, token)
+				mu.Unlock()
+			}
 		},
 	}, nil
 }

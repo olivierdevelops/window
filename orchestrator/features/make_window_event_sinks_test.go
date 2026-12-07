@@ -91,6 +91,31 @@ func TestPageEventSink(t *testing.T) {
 	}
 }
 
+// vhco:test window_events.page_sink -- a forgotten request ignores a late page reply (F23, T-B23)
+func TestPageEventSink_ForgetDropsLateReply(t *testing.T) {
+	var reply func(string, bool)
+	var evaled string
+	win := features.Windowing{
+		Bind: func(_ features.WindowHandle, name string, fn any) error {
+			reply = fn.(func(string, bool))
+			return nil
+		},
+		Eval: func(_ features.WindowHandle, js string) { evaled = js },
+	}
+	sink, err := MakePageEventSink(win, "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	answered := false
+	forget := sink.AskClose("main", func(bool) { answered = true })
+	token := regexp.MustCompile(`__askClose\("([^"]+)"`).FindStringSubmatch(evaled)[1]
+	forget()
+	reply(token, true)
+	if answered {
+		t.Error("late reply answered a forgotten request")
+	}
+}
+
 func readControlLine(t *testing.T, r *bufio.Reader, conn net.Conn) map[string]any {
 	t.Helper()
 	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
@@ -105,7 +130,7 @@ func readControlLine(t *testing.T, r *bufio.Reader, conn net.Conn) map[string]an
 	return m
 }
 
-// vhco:test window_events.controller_events -- controller gets event lines; close_reply answers the request; unknown ids get an error (T-08, T-09)
+// vhco:test window_events.controller_events -- controller gets event lines; close_reply answers the request; unknown and forgotten (late) ids get an error (T-08, T-09, T-B23)
 func TestControlledMode_WindowEvents(t *testing.T) {
 	r := &controlledModeRecorder{}
 	cm := MakeControlledMode()
@@ -152,6 +177,16 @@ func TestControlledMode_WindowEvents(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("close_reply not delivered")
+	}
+
+	// A request decided without the controller (timeout) is forgotten: a
+	// late close_reply is rejected (F23, T-B23).
+	forget := cm.Events.AskClose("win1", func(bool) { t.Error("forgotten request answered") })
+	late := readControlLine(t, rd, conn)
+	forget()
+	conn.Write([]byte(`{"cmd":"close_reply","id":"` + late["id"].(string) + `","cancel":false}` + "\n"))
+	if rep := readControlLine(t, rd, conn); rep["error"] != `unknown close request "`+late["id"].(string)+`"` {
+		t.Errorf("late close_reply: reply = %v, want unknown close request error", rep)
 	}
 
 	conn.Write([]byte(`{"cmd":"close_reply","id":"evt999"}` + "\n"))
