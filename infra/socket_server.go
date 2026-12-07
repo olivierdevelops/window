@@ -117,8 +117,19 @@ func (ss *SocketServer) Close() {
 			ss.ln.Close()
 		}
 		if ss.cmd != nil && ss.cmd.Process != nil {
-			ss.cmd.Process.Kill()
-			ss.cmd.Wait()
+			// Reap the leader while signalling, so a zombie leader does not make
+			// the process group look alive for the whole grace period.
+			reaped := make(chan struct{})
+			go func() { ss.cmd.Wait(); close(reaped) }()
+			// Stops the backend and everything it spawned (PROP-2026-0003 F13).
+			if err := StopProcessTree(ss.cmd, 3*time.Second); err != nil {
+				log.Println("[backend] stop:", err)
+			}
+			select {
+			case <-reaped:
+			case <-time.After(5 * time.Second):
+				log.Println("[backend] did not exit")
+			}
 		}
 		if ss.addr != "" {
 			os.Remove(ss.addr)
