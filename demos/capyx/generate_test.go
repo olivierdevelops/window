@@ -77,10 +77,8 @@ func node(t *testing.T, script string) string {
 // driver snippet that interacts with the mounted DOM.
 func harness(t *testing.T, html, driver string) string {
 	t.Helper()
-	shim, err := os.ReadFile("dom_shim.js")
-	if err != nil {
-		t.Fatalf("read shim: %v", err)
-	}
+	// The canonical shim, shared with the .capytest runner (PROP-2026-0003 F38).
+	shim := readAsset(t, "capyx_dom_shim.js")
 	scripts := extractScripts(html)
 	if len(scripts) < 2 {
 		t.Fatalf("expected runtime + appJS scripts, got %d", len(scripts))

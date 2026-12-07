@@ -67,8 +67,10 @@ func RunCapyTest(suite *CapyTest, capyxSrc, runtimeJS, testkitJS, domShimJS stri
 	prog.WriteString("\nvar __SUITE__ = ")
 	prog.Write(suiteJSON)
 	prog.WriteString(";\n")
-	prog.WriteString("try { var __OUT__ = CAPYX_TEST_KIT.runSuite(__SUITE__); console.log(\"__RESULT__\" + JSON.stringify(__OUT__)); }\n")
-	prog.WriteString("catch (e) { console.log(\"__ERROR__\" + (e && e.stack ? e.stack : e)); process.exit(1); }\n")
+	// runSuite returns a Promise when a step awaits an async call (PROP-2026-0003 F37).
+	prog.WriteString("function __fail__(e) { console.log(\"__ERROR__\" + (e && e.stack ? e.stack : e)); process.exit(1); }\n")
+	prog.WriteString("try { Promise.resolve(CAPYX_TEST_KIT.runSuite(__SUITE__)).then(function (out) { console.log(\"__RESULT__\" + JSON.stringify(out)); }, __fail__); }\n")
+	prog.WriteString("catch (e) { __fail__(e); }\n")
 
 	dir, err := os.MkdirTemp("", "capytest_*")
 	if err != nil {
